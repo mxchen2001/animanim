@@ -1,0 +1,121 @@
+"""animanim: animate anime with code, the way manim animates math."""
+
+from . import rates
+from .acting import Blink, Talk
+from .animation import (
+    Animation,
+    Change,
+    Draw,
+    FadeIn,
+    FadeOut,
+    Morph,
+    PopIn,
+    Sequence,
+    Together,
+    Wait,
+)
+from .camera import Camera
+from .cel import (
+    DEGREES,
+    DOWN,
+    LEFT,
+    ORIGIN,
+    RIGHT,
+    UP,
+    Cel,
+    Circle,
+    Curve,
+    Ellipse,
+    Group,
+    Image,
+    Polygon,
+    Rect,
+    Shape,
+)
+from .character import EXPRESSIONS, Character, Design
+from .color import Gradient, color, mix_color
+from .config import FRAME_HEIGHT, Config
+from .effects import Flash, FocusLines, Shake, SpeedLines
+from .geometry import Corner, Path
+from .rates import (
+    anticipate,
+    bounce,
+    ease_in,
+    ease_out,
+    linear,
+    overshoot,
+    smooth,
+    snap,
+    there_and_back,
+)
+from .rig import Rig
+from .scene import Scene
+from .scenery import City, Cloud, Hills, Petals, Sky, Sun
+from .text import Subtitle, Text
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "DEGREES",
+    "DOWN",
+    "EXPRESSIONS",
+    "FRAME_HEIGHT",
+    "LEFT",
+    "ORIGIN",
+    "RIGHT",
+    "UP",
+    "Animation",
+    "Blink",
+    "Camera",
+    "Cel",
+    "Change",
+    "Character",
+    "Circle",
+    "City",
+    "Cloud",
+    "Config",
+    "Corner",
+    "Curve",
+    "Design",
+    "Draw",
+    "Ellipse",
+    "FadeIn",
+    "FadeOut",
+    "Flash",
+    "FocusLines",
+    "Gradient",
+    "Group",
+    "Hills",
+    "Image",
+    "Morph",
+    "Path",
+    "Petals",
+    "Polygon",
+    "PopIn",
+    "Rect",
+    "Rig",
+    "Scene",
+    "Sequence",
+    "Shake",
+    "Shape",
+    "Sky",
+    "SpeedLines",
+    "Subtitle",
+    "Sun",
+    "Talk",
+    "Text",
+    "Together",
+    "Wait",
+    "anticipate",
+    "bounce",
+    "color",
+    "ease_in",
+    "ease_out",
+    "linear",
+    "mix_color",
+    "overshoot",
+    "rates",
+    "smooth",
+    "snap",
+    "there_and_back",
+]

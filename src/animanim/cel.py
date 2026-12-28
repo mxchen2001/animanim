@@ -1,0 +1,454 @@
+"""Cels: everything that can be drawn.
+
+The name comes from the clear sheets that anime was painted on. A cel plays the role that a
+Mobject plays in manim. Cels form a tree, and each one has its own transform relative to its
+parent, so turning a head carries the eyes and hair along with it.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path as FilePath
+
+import numpy as np
+import skia
+
+from .color import Gradient, paint_value, to_skia
+from .config import FRAME_HEIGHT
+from .geometry import Path
+
+ORIGIN = np.array([0.0, 0.0])
+UP = np.array([0.0, 1.0])
+DOWN = np.array([0.0, -1.0])
+LEFT = np.array([-1.0, 0.0])
+RIGHT = np.array([1.0, 0.0])
+DEGREES = math.pi / 180
+
+BLEND_MODES = {
+    "normal": skia.BlendMode.kSrcOver,
+    "screen": skia.BlendMode.kScreen,
+    "multiply": skia.BlendMode.kMultiply,
+    "add": skia.BlendMode.kPlus,
+}
+
+
+@dataclass
+class Updater:
+    function: Callable
+    on: int
+    frames: int = 0
+
+
+class Cel:
+    """A drawable node with a transform, an opacity and children.
+
+    ``tracked`` names the attributes that ``.animate`` interpolates. A subclass adds its own.
+    """
+
+    tracked: tuple[str, ...] = ("pos", "rotation", "scaling", "skew", "opacity", "blur")
+
+    def __init__(self, *children: Cel, z: float = 0, parallax: float = 1, blend: str = "normal"):
+        if blend not in BLEND_MODES:
+            raise ValueError(f"unknown blend mode {blend!r}, use one of {sorted(BLEND_MODES)}")
+        self.parent: Cel | None = None
+        self.children: list[Cel] = []
+        self.pos = np.zeros(2)
+        self.rotation = 0.0
+        self.scaling = np.ones(2)
+        self.skew = 0.0
+        self.pivot = np.zeros(2)
+        self.opacity = 1.0
+        self.blur = 0.0
+        self.z = z
+        #: How much a top-level cel follows the camera: 1 for the main plane, less for the
+        #: distance, more for the foreground, and 0 to stay fixed to the screen.
+        self.parallax = parallax
+        self.blend = blend
+        self.updaters: list[Updater] = []
+        self.attach(*children)
+
+    # Tree
+
+    def attach(self, *children: Cel) -> Cel:
+        """Add children, which then move with this cel."""
+        for child in children:
+            if child is self or child in self.ancestors():
+                raise ValueError("a cel cannot contain itself")
+            if child.parent is not None:
+                child.parent.detach(child)
+            child.parent = self
+            self.children.append(child)
+        return self
+
+    def detach(self, *children: Cel) -> Cel:
+        for child in children:
+            self.children.remove(child)
+            child.parent = None
+        return self
+
+    def ancestors(self) -> Iterator[Cel]:
+        node = self.parent
+        while node is not None:
+            yield node
+            node = node.parent
+
+    @property
+    def root(self) -> Cel:
+        return next(reversed([self, *self.ancestors()]))
+
+    def family(self) -> Iterator[Cel]:
+        """This cel and everything below it."""
+        yield self
+        for child in self.children:
+            yield from child.family()
+
+    def copy(self) -> Cel:
+        """A deep copy that is not attached to anything."""
+        duplicate = self._copy_in_place()
+        duplicate.parent = None
+        return duplicate
+
+    def _copy_in_place(self) -> Cel:
+        """A copy that still knows its parent, so scene positions work, without being its child."""
+        return copy.deepcopy(self, {id(self.parent): self.parent})
+
+    # Transform
+
+    def matrix(self) -> np.ndarray:
+        """The 3x3 matrix from this cel's space to its parent's."""
+        c, s = math.cos(self.rotation), math.sin(self.rotation)
+        linear = np.array([[c, -s], [s, c]]) @ [[1, self.skew], [0, 1]] @ np.diag(self.scaling)
+        out = np.eye(3)
+        out[:2, :2] = linear
+        out[:2, 2] = self.pos + self.pivot - linear @ self.pivot
+        return out
+
+    def world_matrix(self) -> np.ndarray:
+        out = self.matrix()
+        for node in self.ancestors():
+            out = node.matrix() @ out
+        return out
+
+    def to_world(self, point) -> np.ndarray:
+        """Where a point in this cel's space is in the scene."""
+        return (self.world_matrix() @ [*point, 1])[:2]
+
+    def _to_parent(self, world_point) -> np.ndarray:
+        if self.parent is None:
+            return np.array(world_point, dtype=float)
+        return (np.linalg.inv(self.parent.world_matrix()) @ [*world_point, 1])[:2]
+
+    def shift(self, offset) -> Cel:
+        """Move by ``offset`` in the parent's space."""
+        self.pos = self.pos + np.asarray(offset, dtype=float)
+        return self
+
+    def place(self, x: float, y: float) -> Cel:
+        """Put this cel's own origin at a point in its parent's space."""
+        self.pos = np.array([x, y], dtype=float)
+        return self
+
+    def move_to(self, target) -> Cel:
+        """Centre this cel on a scene point or on another cel."""
+        point = target.center if isinstance(target, Cel) else target
+        return self.shift(self._to_parent(point) - self._to_parent(self.center))
+
+    def next_to(self, other: Cel, direction=RIGHT, gap: float = 0.25) -> Cel:
+        """Put this cel beside ``other`` in the scene."""
+        direction = np.asarray(direction, dtype=float)
+        gap_vector = np.sign(direction) * gap
+        reach = (_half_size(other) + _half_size(self)) * np.sign(direction)
+        return self.move_to(other.center + reach + gap_vector)
+
+    def rotate(self, angle: float) -> Cel:
+        """Turn anticlockwise around ``pivot``, in radians."""
+        self.rotation += angle
+        return self
+
+    def scale(self, factor) -> Cel:
+        """Scale around ``pivot`` by one number, or by an ``(x, y)`` pair to squash and stretch."""
+        self.scaling = self.scaling * np.asarray(factor, dtype=float)
+        return self
+
+    def set_opacity(self, opacity: float) -> Cel:
+        self.opacity = float(opacity)
+        return self
+
+    def set_blur(self, blur: float) -> Cel:
+        """Blur by a radius in scene units."""
+        self.blur = float(blur)
+        return self
+
+    def set_pivot(self, x: float, y: float) -> Cel:
+        """Choose the local point to turn and scale around, without moving the cel."""
+        before = self.matrix()[:2, 2]
+        self.pivot = np.array([x, y], dtype=float)
+        self.pos = self.pos + before - self.matrix()[:2, 2]
+        return self
+
+    # Bounds
+
+    def local_bounds(self) -> list[tuple[float, float, float, float]]:
+        """The boxes of what this cel itself draws, not counting its children."""
+        return []
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        """``(left, bottom, right, top)`` in the scene. An empty cel is a point."""
+        corners = []
+        self._collect_corners(self.world_matrix(), corners)
+        if not corners:
+            return (*self.to_world(self.pivot),) * 2
+        points = np.vstack(corners)
+        return (*points.min(axis=0), *points.max(axis=0))
+
+    def _collect_corners(self, matrix, corners) -> None:
+        self.prepare()
+        for left, bottom, right, top in self.local_bounds():
+            box = np.array([(left, bottom, 1), (right, bottom, 1), (right, top, 1), (left, top, 1)])
+            corners.append((box @ matrix.T)[:, :2])
+        for child in self._bounded_children():
+            child._collect_corners(matrix @ child.matrix(), corners)
+
+    def _bounded_children(self) -> list[Cel]:
+        return self.children
+
+    @property
+    def center(self) -> np.ndarray:
+        left, bottom, right, top = self.bounds()
+        return np.array([(left + right) / 2, (bottom + top) / 2])
+
+    # Updaters
+
+    def add_updater(self, function: Callable[[Cel, float], object], on: int = 1) -> Cel:
+        """Call ``function(cel, dt)`` every ``on`` frames while the scene plays or waits.
+
+        An updater should change only this cel and the cels below it. The scene treats cels
+        without updaters or animations as still, and draws them once.
+        """
+        if on < 1:
+            raise ValueError("on must be at least 1")
+        self.updaters.append(Updater(function, on))
+        return self
+
+    def clear_updaters(self) -> Cel:
+        self.updaters.clear()
+        return self
+
+    def update(self, dt: float) -> bool:
+        """Advance the updaters in this tree by one frame. True when one of them ran."""
+        ran = False
+        for updater in list(self.updaters):
+            if updater.frames % updater.on == 0:
+                updater.function(self, dt * updater.on)
+                ran = True
+            updater.frames += 1
+        for child in list(self.children):
+            ran = child.update(dt) or ran
+        return ran
+
+    # Animation
+
+    @property
+    def animate(self):
+        """Turn method calls into an animation: ``cel.animate.shift(UP).scale(2)``."""
+        from .animation import AnimateBuilder
+
+        return AnimateBuilder(self)
+
+    # Drawing
+
+    def prepare(self) -> None:
+        """Rebuild anything derived from other attributes. Called before measuring or drawing."""
+
+    def render(self, canvas: skia.Canvas) -> None:
+        """Draw this cel and its children in the parent's space."""
+        if self.opacity <= 0:
+            return
+        self.prepare()
+        canvas.save()
+        canvas.concat(skia_matrix(self.matrix()))
+        if self.opacity < 1 or self.blur > 0 or self.blend != "normal":
+            paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[self.blend])
+            if self.blur > 0:
+                paint.setImageFilter(skia.ImageFilters.Blur(self.blur, self.blur))
+            canvas.saveLayer(None, paint)
+            self.draw(canvas)
+            canvas.restore()
+        else:
+            self.draw(canvas)
+        canvas.restore()
+
+    def draw(self, canvas: skia.Canvas) -> None:
+        """Draw in local space. A subclass draws itself, then calls ``draw_children``."""
+        self.draw_children(canvas)
+
+    def draw_children(self, canvas: skia.Canvas) -> None:
+        for child in sorted(self.children, key=lambda c: c.z):
+            child.render(canvas)
+
+
+class Group(Cel):
+    """Several cels that move as one."""
+
+
+class Shape(Cel):
+    """An outline with a fill and an ink line.
+
+    ``taper`` thins the line like a pen stroke at ``"start"``, ``"end"`` or ``"both"``. With
+    ``clip=True`` the children only show inside the outline, which is how cel shading works:
+    paint the shadow as a child and it can never spill over the edge.
+    """
+
+    tracked = (*Cel.tracked, "path", "fill", "stroke", "stroke_width", "drawn")
+
+    def __init__(
+        self,
+        path: Path,
+        *children: Cel,
+        fill=None,
+        stroke=None,
+        stroke_width: float = 0.04,
+        taper: str | None = None,
+        clip: bool = False,
+        **kwargs,
+    ):
+        if taper not in (None, "start", "end", "both"):
+            raise ValueError(f"unknown taper {taper!r}, use 'start', 'end' or 'both'")
+        super().__init__(*children, **kwargs)
+        self.path = path
+        self.fill = paint_value(fill)
+        self.stroke = paint_value(stroke)
+        self.stroke_width = stroke_width
+        self.taper = taper
+        self.clip = clip
+        #: How much of the line is drawn, from 0 to 1.
+        self.drawn = 1.0
+
+    def set_fill(self, fill) -> Shape:
+        self.fill = paint_value(fill)
+        return self
+
+    def set_stroke(self, stroke, width: float | None = None) -> Shape:
+        self.stroke = paint_value(stroke)
+        if width is not None:
+            self.stroke_width = width
+        return self
+
+    def local_bounds(self):
+        box = self.path.bounds()
+        return [] if box is None else [box]
+
+    def _bounded_children(self):
+        return [] if self.clip else self.children
+
+    def draw(self, canvas):
+        outline = self.path.to_skia()
+        if self.fill is not None:
+            canvas.drawPath(outline, _paint(self.fill))
+        if self.clip and self.children:
+            canvas.save()
+            canvas.clipPath(outline, True)
+            self.draw_children(canvas)
+            canvas.restore()
+        if self.stroke is not None and self.stroke_width > 0 and self.drawn > 0:
+            self._draw_line(canvas, outline)
+        if not self.clip:
+            self.draw_children(canvas)
+
+    def _draw_line(self, canvas, outline):
+        paint = _paint(self.stroke)
+        if self.taper:
+            line = self.path.ribbon(self.stroke_width, self.taper, end=min(self.drawn, 1))
+            canvas.drawPath(line, paint)
+            return
+        paint.setStyle(skia.Paint.kStroke_Style)
+        paint.setStrokeWidth(self.stroke_width)
+        paint.setStrokeCap(skia.Paint.kRound_Cap)
+        paint.setStrokeJoin(skia.Paint.kRound_Join)
+        if self.drawn < 1:
+            paint.setPathEffect(skia.TrimPathEffect.Make(0, self.drawn))
+        canvas.drawPath(outline, paint)
+
+
+class Circle(Shape):
+    def __init__(self, radius: float = 1, *children: Cel, **kwargs):
+        super().__init__(Path.ellipse(2 * radius, 2 * radius), *children, **kwargs)
+
+
+class Ellipse(Shape):
+    def __init__(self, width: float = 2, height: float = 1, *children: Cel, **kwargs):
+        super().__init__(Path.ellipse(width, height), *children, **kwargs)
+
+
+class Rect(Shape):
+    def __init__(
+        self, width: float = 2, height: float = 1, *children: Cel, radius: float = 0, **kwargs
+    ):
+        super().__init__(Path.rect(width, height, radius), *children, **kwargs)
+
+
+class Polygon(Shape):
+    def __init__(self, points, *children: Cel, **kwargs):
+        super().__init__(Path.polyline(points, closed=True), *children, **kwargs)
+
+
+class Curve(Shape):
+    """A line through ``points``, smooth except at each :class:`~animanim.geometry.Corner`."""
+
+    def __init__(self, points, *children: Cel, closed: bool = False, **kwargs):
+        super().__init__(Path.smooth(points, closed), *children, **kwargs)
+
+
+class Image(Cel):
+    """A picture file, such as a painted background, centred on this cel's origin."""
+
+    def __init__(self, file: str | FilePath, height: float = FRAME_HEIGHT, **kwargs):
+        super().__init__(**kwargs)
+        if not FilePath(file).is_file():
+            raise FileNotFoundError(f"no such image: {file}")
+        self.image = skia.Image.open(str(file))
+        self.height = height
+
+    def __deepcopy__(self, memo):
+        # A Skia image cannot be copied and never changes, so copies share it.
+        memo[id(self.image)] = self.image
+        duplicate = self.__class__.__new__(self.__class__)
+        memo[id(self)] = duplicate
+        duplicate.__dict__.update(copy.deepcopy(self.__dict__, memo))
+        return duplicate
+
+    def local_bounds(self):
+        w, h = self.height * self.image.width() / self.image.height() / 2, self.height / 2
+        return [(-w, -h, w, h)]
+
+    def draw(self, canvas):
+        left, bottom, right, top = self.local_bounds()[0]
+        canvas.save()
+        canvas.scale(1, -1)  # Image rows run downwards.
+        target = skia.Rect.MakeLTRB(left, bottom, right, top)
+        sampling = skia.SamplingOptions(skia.CubicResampler.Mitchell())
+        canvas.drawImageRect(self.image, target, sampling, skia.Paint(AntiAlias=True))
+        canvas.restore()
+        self.draw_children(canvas)
+
+
+def _half_size(cel: Cel) -> np.ndarray:
+    left, bottom, right, top = cel.bounds()
+    return np.array([(right - left) / 2, (top - bottom) / 2])
+
+
+def _paint(value) -> skia.Paint:
+    paint = skia.Paint(AntiAlias=True)
+    if isinstance(value, Gradient):
+        paint.setShader(value.shader())
+        paint.setDither(True)
+    else:
+        paint.setColor(to_skia(value))
+    return paint
+
+
+def skia_matrix(m: np.ndarray) -> skia.Matrix:
+    return skia.Matrix.MakeAll(*(float(v) for v in m.flatten()))

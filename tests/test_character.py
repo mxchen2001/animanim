@@ -1,0 +1,70 @@
+import numpy as np
+import pytest
+
+from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk
+from animanim.acting import mouth_shapes
+
+
+@pytest.mark.parametrize("style", ["long", "short"])
+def test_every_expression_draws_differently(config, style):
+    pictures = []
+    for name in EXPRESSIONS:
+        scene = Scene(config)
+        scene.add(Character(Design(hair_style=style)).express(name).scale(2))
+        pictures.append(scene.snapshot().tobytes())
+    assert len(set(pictures)) == len(EXPRESSIONS)
+
+
+def test_acting_at_the_same_time(scene):
+    hero = Character()
+    talking = []
+    hero.add_updater(lambda h, dt: talking.append((h.talk, h.blink)))
+    scene.play(hero.animate.express("happy").look(0.5), Talk(hero, "banana"), Blink(hero))
+    assert max(t for t, _ in talking) > 0.8 and max(b for _, b in talking) > 0.8
+    assert hero.talk == 0 and hero.blink == 0
+    assert hero.smile == 1 and hero.turn == pytest.approx(0.4)
+
+
+def test_express_resets_the_face_but_not_the_pose():
+    hero = Character().look(1, 0).set(tilt=0.2).express("joy").express("neutral")
+    assert hero.eye_open == 1 and hero.mouth_open == 0
+    assert hero.turn == pytest.approx(0.8) and hero.tilt == 0.2
+
+
+def test_idle_is_repeatable_and_blinks(config):
+    def run():
+        scene, hero = Scene(config), Character().idle(seed=3)
+        scene.add(hero)
+        poses = []
+        hero.add_updater(lambda h, dt: poses.append((h.idle_blink, h.hair_sway, h.breath)))
+        scene.wait(6)
+        return np.array(poses)
+
+    first = run()
+    np.testing.assert_array_equal(first, run())
+    assert first[:, 0].max() > 0.5
+    assert np.ptp(first[:, 1]) > 0.1
+
+
+def test_hair_drags_behind_movement(scene):
+    hero = Character().idle(wind=0)
+    sways = []
+    hero.add_updater(lambda h, dt: sways.append(h.hair_sway))
+    scene.play(hero.animate.shift((4, 0)))
+    assert min(sways) < -0.1
+
+
+def test_mouth_shapes():
+    assert mouth_shapes("Hello") == ["e", "o"]
+    assert mouth_shapes("beautiful day") == ["e", "i", "u", "", "a"]
+    assert mouth_shapes("こんにちは") == ["o", "", "i", "i", "a"]
+    assert mouth_shapes("...") == ["a"]
+
+
+def test_unknown_names_are_explained():
+    with pytest.raises(ValueError, match="Known: neutral"):
+        Character().express("hungry")
+    with pytest.raises(ValueError, match="has no parameter wink"):
+        Character().set(wink=1)
+    with pytest.raises(ValueError, match="unknown hair style"):
+        Design(hair_style="mohawk")
