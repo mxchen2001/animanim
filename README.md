@@ -221,9 +221,9 @@ $ python tools/check_anime.py --character examples/turnaround.py:KAITO --style m
 
 The corpus is `tools/anime_faces.json`. It holds measurements only, with the source and licence of
 every face, and no pictures. Ten are 3D characters by the VRoid Project, read at nine angles from
-the front to profile. Sixteen are drawings, read by eye, and five of them have a turned head. The 3D heads
-don't cheat the way drawings do, so for turned heads take the ranges as a guide. Add a drawing to
-`tools/anime_drawings.json` and rebuild the corpus with
+the front to profile. Sixteen are drawings, read by eye, and five of them have a turned head. The
+3D heads don't cheat the way drawings do, so for turned heads take the ranges as a guide. Add a
+drawing to `tools/anime_drawings.json` and rebuild the corpus with
 [build_corpus.py](tools/build_corpus.py), or keep it to yourself and pass it with `--extra`.
 
 `Design` changes the look:
