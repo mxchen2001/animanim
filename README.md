@@ -232,10 +232,33 @@ drawing to `tools/anime_drawings.json` and rebuild the corpus with
 ren = Character(Design(hair="#d9803f", eyes="#3fa06a", hair_style="short", scarf="#f0c34a"))
 ```
 
-`hair_style` is `long`, `short`, `messy`, `loose` or `tied`, and `outfit` is `sailor` or `shirt`.
-`shoulders` makes a character slighter (0.9) or broader (1.05). `iris` and `lids` make the irises
+`outfit` is `sailor` or `shirt`. `shoulders` makes a character slighter (0.9) or broader (1.05). `iris` and `lids` make the irises
 smaller and the eyes narrower. A style chooses between a slim body
 and natural proportions with `face={"build": 1}`.
+
+The head is built from separate parts, and any combination works:
+
+![Hair, fringes, eyes, brows, ears and mouths on the same head](docs/parts.png)
+
+| Field | Built-in shapes |
+| --- | --- |
+| `hair_style` | `long`, `short`, `messy`, `loose`, `tied`, `none` |
+| `fringe` | the fringe of any hair style, or `none`. Left out, the hair keeps its own |
+| `eye_shape` | `round`, `wide`, `almond`, `narrow`, `upturned`, `droopy`, `sleepy` |
+| `brow_shape` | `soft`, `straight`, `arched`, `angled`, `thick`, `short`, `none` |
+| `nose_shape` | `line`, `dots`, `none`. Left out, the art style decides |
+| `mouth_shape` | `plain`, `small`, `wide`, `full` |
+| `ear_shape` | `round`, `small`, `pointed`, `none` |
+
+Swap parts on a character with `change`, or make a part of your own from a built-in one:
+
+```python
+ren.change(hair_style="tied", fringe="short", eye_shape="almond")
+ren.change(hair_style="none", eye_shape=EYES["droopy"].but(iris=0.8), ear_shape="pointed")
+```
+
+The shapes are plain data in [parts.py](src/animanim/parts.py) and [hair.py](src/animanim/hair.py).
+[parts.py](examples/parts.py) in the examples draws them all.
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.
 

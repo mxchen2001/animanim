@@ -79,7 +79,7 @@ CINEMATIC = Style(
     finish=Finish(texture=0.12, grain=0.16, bloom=0.2, vignette=0.4),
     face=Face(head=0.86, build=1.0, width=0.95, chin=1.17, jaw=0.93, neck=1.4, neck_length=0.2,
               neck_lines=True,
-              open_jaw=1.0, eye_width=0.97, eye_spacing=0.95, eye_height=0.37, iris=0.68, glint=0,
+              open_jaw=0.4, eye_width=0.97, eye_spacing=0.95, eye_height=0.37, iris=0.68, glint=0,
               flat_iris=True, lashes=0.5,
               lower_lashes=True, brows=0.6, brow_level=0.02, brow_arch=0.35,
               nose_level=-0.07, nostrils=True, blush_lines=True,

@@ -37,6 +37,8 @@ from .color import Gradient, color, mix_color
 from .config import FRAME_HEIGHT, Config
 from .effects import Flash, FocusLines, Shake, SpeedLines
 from .geometry import Corner, Path
+from .hair import HAIR, HairStyle
+from .parts import BROWS, EARS, EYES, MOUTHS, NOSES, BrowShape, EarShape, EyeShape, MouthShape
 from .rates import (
     anticipate,
     bounce,
@@ -58,6 +60,17 @@ from .text import Subtitle, Text
 __version__ = "0.1.0"
 
 __all__ = [
+    "BROWS",
+    "EARS",
+    "EYES",
+    "HAIR",
+    "MOUTHS",
+    "NOSES",
+    "BrowShape",
+    "EarShape",
+    "EyeShape",
+    "HairStyle",
+    "MouthShape",
     "Style",
     "Shading",
     "Palette",

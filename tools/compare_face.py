@@ -32,7 +32,9 @@ FLAT = {"texture": 0, "grain": 0, "bloom": 0, "vignette": 0}
 
 def measure(hero: Character, yaw: float, jaw: float | None = None) -> dict:
     """The landmarks of the drawing, in the units of its head, with y upwards."""
-    outline, hair = np.array(hero._outline()), np.array(hero.cap.outline(hero.view))
+    outline = np.array(hero._outline())
+    # A bald head ends at the skull.
+    hair = np.array(hero.cap.outline(hero.view)) if hero.hair_style.shell else outline
     front = 1 if yaw >= 0 else -1
     low = outline[outline[:, 1] < outline[:, 1].min() + 0.02]
     found = {
