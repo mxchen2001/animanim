@@ -16,6 +16,7 @@ from .cel import Group, Shape
 from .color import Gradient, color, mix_color
 from .geometry import Corner, Path
 from .rig import Rig
+from .style import Face
 
 C = Corner
 
@@ -32,6 +33,8 @@ class Design:
     scarf: str = "#e0475a"
     hair_style: str = "long"  # "long" or "short"
     line: str = "#3a2436"
+    #: Proportions for this character, instead of the ones in the art style.
+    face: Face | None = None
 
     def __post_init__(self):
         if self.hair_style not in ("long", "short"):
@@ -88,6 +91,7 @@ class Character(Rig):
     def __init__(self, design: Design | None = None, **kwargs):
         super().__init__(**kwargs)
         self.design = d = design or Design()
+        self.face = d.face or Face()
         self.line = color(d.line)
         self.skin = color(d.skin)
         self.skin_shade = mix_color(d.skin, "#e58f94", 0.42)
@@ -143,7 +147,9 @@ class Character(Rig):
 
     # Drawing
 
-    def pose(self):
+    def pose(self, style):
+        self.face = self.design.face or style.face
+        self.head.scaling = self.back_hair.scaling = np.full(2, self.face.head)
         for part in (self.back_hair, self.body, self.head):
             part.detach(*part.children)
         self.back_hair.rotation = self.head.rotation = self.tilt
@@ -165,6 +171,10 @@ class Character(Rig):
             out.append(Corner(x, y) if isinstance(p, Corner) else (x, y))
         return out
 
+    def _lower(self, y: float) -> float:
+        """Stretch the face below the eyes, for a longer or shorter chin."""
+        return y if y > -0.1 else -0.1 + (y + 0.1) * self.face.chin
+
     def _blow(self, points, root: float, reach: float = 1.0) -> list:
         """Bend points sideways, more the further they hang below ``root``."""
         out = []
@@ -183,7 +193,7 @@ class Character(Rig):
         shape = _BACK_HAIR[self.design.hair_style]
         points = self._blow(self._on_head(_mirrored(shape), -0.25), 0.2)
         inner = [(x * 0.8, y + 0.12) for x, y in points]
-        shade = Shape(Path.smooth(inner, closed=True), fill=self.hair_shade)
+        shade = Shape(Path.smooth(inner, closed=True), fill=self.hair_shade, role="shade")
         self.back_hair.attach(
             Shape(
                 Path.smooth(points, closed=True),
@@ -205,6 +215,7 @@ class Character(Rig):
                 Path.smooth([C(-0.6, -0.8), C(-0.5, -1.38), (self.turn * 0.2, -1.62),
                              C(0.5, -1.28), C(0.6, -0.8)], closed=True),
                 fill=self.skin_shade,
+                role="shade",
             ),
             fill=self.skin, stroke=self.line, stroke_width=ink, clip=True,
         )  # fmt: skip
@@ -216,7 +227,7 @@ class Character(Rig):
             self.body.attach(
                 Shape(
                     Path.smooth(_side(arm, side), closed=True),
-                    Shape(Path.smooth(_side(fold, side), closed=True), fill=shade),
+                    Shape(Path.smooth(_side(fold, side), closed=True), fill=shade, role="shade"),
                     fill=d.top,
                     stroke=self.line,
                     stroke_width=ink,
@@ -231,8 +242,8 @@ class Character(Rig):
         self.body.attach(
             Shape(
                 Path.smooth(torso, closed=True),
-                Shape(Path.smooth(flank, closed=True), fill=shade),
-                Shape(Path.smooth(under_bow, closed=True), fill=shade),
+                Shape(Path.smooth(flank, closed=True), fill=shade, role="shade"),
+                Shape(Path.smooth(under_bow, closed=True), fill=shade, role="shade"),
                 fill=d.top,
                 clip=True,
             ),
@@ -249,7 +260,12 @@ class Character(Rig):
             self.body.attach(
                 Shape(
                     Path.smooth(_side(collar, side), closed=True),
-                    Shape(Path.smooth(_side(stripe, side)), stroke=d.top, stroke_width=0.045),
+                    Shape(
+                        Path.smooth(_side(stripe, side)),
+                        stroke=d.top,
+                        stroke_width=0.045,
+                        inked=False,
+                    ),
                     fill=d.collar,
                     stroke=self.line,
                     stroke_width=ink,
@@ -269,7 +285,8 @@ class Character(Rig):
                 Shape(Path.smooth(_side(tail, side), closed=True), fill=scarf_shade,
                       stroke=self.line, stroke_width=ink),
                 Shape(Path.smooth(_side(wing, side), closed=True),
-                      Shape(Path.smooth(_side(fold, side), closed=True), fill=scarf_shade),
+                      Shape(Path.smooth(_side(fold, side), closed=True), fill=scarf_shade,
+                            role="shade"),
                       fill=d.scarf, stroke=self.line, stroke_width=ink, clip=True),
             )  # fmt: skip
         knot = Path.rect(0.26, 0.3, 0.09)
@@ -287,6 +304,7 @@ class Character(Rig):
             )  # fmt: skip
         outline = [(0, 1.25), (0.72, 1.0), (1.0, 0.4), (0.97, -0.1), (0.88, -0.5),
                    (0.54, -0.93), (0.2, -1.17), (0, -1.22)]  # fmt: skip
+        outline = [(x * (self.face.jaw if y < -0.05 else 1), self._lower(y)) for x, y in outline]
         face = Shape(
             Path.smooth(on(_mirrored(outline), 0.22), closed=True),
             fill=self.skin, stroke=self.line, stroke_width=0.035, clip=True,
@@ -295,14 +313,20 @@ class Character(Rig):
         for lock in bangs:  # The fringe casts a shadow on the forehead.
             fallen = [type(p)(x * 0.98, y - 0.11) if isinstance(p, C) else (x * 0.98, y - 0.11)
                       for p in lock for x, y in [p]]  # fmt: skip
-            face.attach(Shape(Path.smooth(fallen, closed=True), fill=self.skin_shade))
+            face.attach(Shape(Path.smooth(fallen, closed=True), fill=self.skin_shade, role="shade"))
         for side in (-1, 1):
-            cheek = Path.smooth(on(_circle(0.58 * side, -0.58, 0.2, 0.09)), closed=True)
+            cheek = Path.smooth(
+                on(_circle(0.58 * side, self._lower(-0.58), 0.2, 0.09)), closed=True
+            )
             blush = Shape(cheek, fill="#ff7d8c").set_blur(0.05)
             face.attach(blush.set_opacity(np.clip(self.blush, 0, 1) * 0.6))
         head.attach(face)
-        nose = [(0.0, -0.5), (0.03, -0.545), (0.012, -0.57)]
-        head.attach(self._ink(on(nose, 1.12), 0.028, stroke=mix_color(self.line, "red", 0.3)))
+        size = self.face.nose
+        nose = [(x * size, self._lower(-0.53) + y * size)
+                for x, y in [(0.0, 0.03), (0.03, -0.015), (0.012, -0.04)]]  # fmt: skip
+        head.attach(
+            self._ink(on(nose, 1.12), 0.028 * min(size, 1), stroke=mix_color(self.line, "red", 0.3))
+        )
         self._pose_mouth()
         eyes = Group()
         head.attach(eyes)
@@ -312,8 +336,8 @@ class Character(Rig):
             self._pose_brow(side)
 
     def _pose_eye(self, eyes: Group, side: int):
-        on = self._on_head
-        cx, cy = 0.47, -0.21
+        on, face = self._on_head, self.face
+        cx, cy = 0.47 * face.eye_spacing, -0.21 + face.eye_level
         openness = max(self.eye_open, 0) * (1 - np.clip(self.blink, 0, 1))
         openness *= 1 - np.clip(self.idle_blink, 0, 1)
         # The lids meet on a line that sags, or arches when the eyes smile.
@@ -329,7 +353,8 @@ class Character(Rig):
         low = [s + (b - s) * min(openness * 1.6, 1) for s, b in zip(shut, bottom, strict=True)]
 
         def line(heights):
-            return on([((cx + x) * side, cy + y) for x, y in zip(across, heights, strict=True)])
+            return on([((cx + x * face.eye_width) * side, cy + y * face.eye_height)
+                       for x, y in zip(across, heights, strict=True)])  # fmt: skip
 
         upper, lower = line(lid), line(low)
         if openness > 0.06:
@@ -347,8 +372,8 @@ class Character(Rig):
         x, y = upper[-1]
         lift = 0.02 + 0.05 * min(openness, 1) - 0.05 * self.eye_smile
         flick = (x + 0.075 * side, y + lift)
-        lashes = Shape(self._lash(upper, flick, 0.055 + 0.035 * min(openness, 1)), fill=self.line)
-        self.head.attach(lashes)
+        weight = (0.055 + 0.035 * min(openness, 1)) * face.lashes
+        self.head.attach(Shape(self._lash(upper, flick, weight), fill=self.line, role="ink"))
 
     def _lash(self, upper, tip, weight) -> Path:
         """A crescent along the lid, thin at the inner corner and thick towards the outer one."""
@@ -361,10 +386,11 @@ class Character(Rig):
         )  # fmt: skip
 
     def _pose_iris(self, white: Shape, side: int, cx: float, cy: float):
-        on, size, eyes = self._on_head, self.iris_size, self.design.eyes
+        on, face, eyes = self._on_head, self.face, self.design.eyes
+        size = self.iris_size * face.iris
         x = cx * side - 0.01 * side + self.gaze_x * 0.09
-        y = cy + 0.0 + self.gaze_y * 0.09
-        w, h = 0.165 * size, 0.255 * size
+        y = cy + self.gaze_y * 0.09
+        w, h = 0.165 * size * face.eye_width, 0.255 * size * face.eye_height
 
         def oval(dx, dy, rx, ry, **kwargs):
             return Shape(Path.smooth(on(_circle(x + dx, y + dy, rx, ry)), closed=True), **kwargs)
@@ -376,34 +402,41 @@ class Character(Rig):
         white.attach(
             oval(0, 0, w, h, fill=shine, stroke=mix_color(eyes, "#120a28", 0.75),
                  stroke_width=0.026),
-            oval(0, 0.01, w * 0.45, h * 0.45, fill=mix_color(eyes, "#0c0620", 0.82)),
+            oval(0, 0.01, w * 0.45, h * 0.45, fill=mix_color(eyes, "#0c0620", 0.82),
+                 role="ink"),
             oval(0, -h * 0.66, w * 0.55, h * 0.17, fill=mix_color(glow, "white", 0.4)),
         )  # fmt: skip
         # Highlights stay on the same side of both eyes, because they share one light.
-        white.attach(
-            oval(-w * 0.42, h * 0.42, w * 0.36, h * 0.27, fill="white", z=1),
-            oval(w * 0.45, -h * 0.38, w * 0.17, h * 0.13, fill="white", z=1),
-        )
+        if face.glint > 0:
+            g = face.glint
+            white.attach(
+                oval(-w * 0.42, h * 0.42, w * 0.36 * g, h * 0.27 * g, fill="white", z=1),
+                oval(w * 0.45, -h * 0.38, w * 0.17 * g, h * 0.13 * g, fill="white", z=1),
+            )
 
     def _pose_brow(self, side: int):
         lift = self.brow_height * 0.1
         slope = self.brow_angle * 0.12
         points = [(0.22, 0.24 - slope), (0.46, 0.32 - slope * 0.1), (0.72, 0.24 + slope * 0.7)]
-        points = [(x * side, y + lift) for x, y in points]
+        spread = self.face.eye_spacing
+        lift += self.face.eye_level + 0.3 * (self.face.eye_height - 1)
+        points = [(x * spread * side, y + lift) for x, y in points]
         ink = mix_color(self.hair_shade, self.line, 0.75)
-        self.head.attach(self._ink(self._on_head(points), 0.055, stroke=ink))
+        self.head.attach(self._ink(self._on_head(points), 0.055 * self.face.brows, stroke=ink))
 
     def _pose_mouth(self):
         on = self._on_head
         gape = max(self.mouth_open, 0) + max(self.talk, 0) * 0.75
         width = 0.2 * self.mouth_width * (1 + self.talk_width * max(self.talk, 0))
-        y, curl = -0.82, self.smile * 0.055
+        width *= self.face.mouth
+        y, curl = self._lower(-0.82), self.smile * 0.055 * self.face.mouth
         if gape < 0.06:
             points = [(-width, y + curl), (0, y - curl * 0.8), (width, y + curl)]
             self.head.attach(self._ink(on(points), 0.034))
             return
         gape = min(gape, 1.2)
         top = [C(-width, y + curl + 0.02), (0, y - curl * 0.1 + 0.03), C(width, y + curl + 0.02)]
+        gape *= self.face.mouth
         drop = y - 0.25 * gape
         bottom = [
             (width * 0.68, drop + 0.07 * gape),
@@ -431,7 +464,7 @@ class Character(Rig):
                      else (p[0] + 0.13 * side, p[1]) for p in lock]  # fmt: skip
             self.head.attach(
                 Shape(Path.smooth(lock, closed=True),
-                      Shape(Path.smooth(inner, closed=True), fill=self.hair_shade),
+                      Shape(Path.smooth(inner, closed=True), fill=self.hair_shade, role="shade"),
                       fill=self.hair, clip=True, **ink)
             )  # fmt: skip
         # The crown is one shape, so the locks join it without a seam.
@@ -455,7 +488,7 @@ class Character(Rig):
             band = [C(start, height(start)), (mid, height(mid) + 0.055), C(end, height(end)),
                     (mid, height(mid) - 0.075)]  # fmt: skip
             band = Path.smooth(on(band, 0.7), closed=True)
-            self.head.attach(Shape(band, fill=self.hair_light))
+            self.head.attach(Shape(band, fill=self.hair_light, role="light"))
         for strand in _STRANDS[style]:
             self.head.attach(self._ink(self._blow(on(strand, 0.5), 0.6), 0.024))
         ahoge = [C(-0.02, 1.36), (0.02, 1.66), C(0.36 + self.hair_sway * 0.12, 1.74),

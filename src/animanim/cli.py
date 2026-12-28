@@ -12,6 +12,8 @@ from pathlib import Path
 
 from .config import QUALITIES
 from .scene import Scene
+from .style import Style, find_style
+from .styles import STYLES
 
 
 def load_scenes(file: Path) -> dict[str, type[Scene]]:
@@ -48,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         default="h",
         help="l=480p, m=720p, h=1080p (default), k=4K",
     )
+    parser.add_argument("--style", help=f"art style: {', '.join(STYLES)}, or a style file (.json)")
     parser.add_argument("--fps", type=int, help="frames per second (default: 24)")
     parser.add_argument("-s", "--still", action="store_true", help="save only the last frame")
     parser.add_argument("-o", "--output", type=Path, help="output file, for a single scene")
@@ -66,6 +69,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.output and len(names) > 1:
         parser.error("--output needs a single scene")
 
+    style = None
+    if args.style:
+        try:
+            is_file = args.style.endswith(".json")
+            style = Style.load(args.style) if is_file else find_style(args.style)
+        except (OSError, TypeError, ValueError) as error:
+            parser.error(str(error))
+
     config = QUALITIES[args.quality]
     if args.fps is not None:
         if args.fps <= 0:
@@ -73,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
         config = replace(config, fps=args.fps)
     for name in names:
         scene = found[name](config)
+        if style is not None:
+            scene.style = style
         path = scene.render_still(args.output) if args.still else scene.render(args.output)
         print(path)
         if args.preview:

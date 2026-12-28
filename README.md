@@ -75,6 +75,59 @@ These parts are different, because anime needs them:
   as a child and it cannot spill over the edge.
 - **The camera is a multiplane camera.** Give a background a lower `parallax` and it moves less.
 
+## Art styles
+
+![One shot in six art styles](docs/styles.png)
+
+A scene says what happens. A `Style` says how it is drawn, so you can change the look without
+touching the scene:
+
+```python
+class Duel(Scene):
+    style = "manga"
+```
+
+```console
+$ animanim duel.py Duel --style watercolor
+```
+
+The presets are `modern` (the default), `retro`, `manga`, `watercolor`, `sketch`, `poster` and
+`chibi`. A style is plain data in six parts:
+
+| Part | Controls |
+| --- | --- |
+| `line` | Width, colour, pen pressure, wobble, lines that "boil", pencil strokes, outlines on or off |
+| `shading` | Hard, soft, hatched, dotted or no shadows |
+| `palette` | Saturation, contrast, tint, a ramp of colours, or a limited set of inks |
+| `finish` | Paper, watercolour wash, film grain, bloom, vignette, halftone |
+| `face` | Proportions: eyes, chin, head size, lashes, nose, mouth |
+| `on` | How many frames each drawing is held for |
+
+To encode a style of your own, start from the nearest preset and change what differs:
+
+```python
+noir = styles.MANGA.but(
+    line={"width": 1.6},
+    finish={"halftone": 0, "grain": 0.5, "vignette": 0.8},
+    face={"eye_height": 0.75, "chin": 1.2},
+)
+noir.save("noir.json")
+```
+
+The file works with `--style noir.json` and `Style.load("noir.json")`. A file can also name a
+`"base"` preset and list only its changes:
+
+```json
+{"base": "retro", "line": {"width": 0.5}, "on": 3}
+```
+
+Set `self.style` between `play` calls to change style partway through, or pass `style=` to one cel
+to draw only that cel differently. In a single cel's style, `finish` and `on` have no effect,
+because they belong to the whole frame.
+
+In your own shapes, mark shadows with `role="shade"` and highlights with `role="light"`, so that
+styles can redraw them.
+
 ## Characters
 
 ![The built-in expressions](docs/expressions.png)

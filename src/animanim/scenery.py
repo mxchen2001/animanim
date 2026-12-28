@@ -12,6 +12,9 @@ from .color import Gradient, mix_color
 from .config import FRAME_HEIGHT
 from .geometry import Corner, Path
 
+#: The line around scenery, for the styles that draw one.
+_EDGE = {"stroke": "ink", "stroke_width": 0.03, "inked": "scenery"}
+
 _WIDE = 40.0  # Wide enough for any frame, camera move or zoom out.
 
 
@@ -35,7 +38,7 @@ class Sun(Group):
                         (0, 0), (reach, 0), stops=[0, 0.25, 1], radial=True)  # fmt: skip
         super().__init__(
             Shape(Path.ellipse(2 * reach, 2 * reach), fill=glow),
-            Shape(Path.ellipse(2 * radius, 2 * radius), fill="white"),
+            Shape(Path.ellipse(2 * radius, 2 * radius), fill="white", **_EDGE),
             **kwargs,
         )
 
@@ -63,8 +66,10 @@ class Cloud(Group):
         # The mask is a wide box, so the clouds are cut to a flat base.
         sky = Path.rect(width * 1.4, width)
         sky = Path([sky.curves[0] + (0, width * 0.5 - width * 0.03)], [True])
-        heap = Shape(body, Shape(light, fill=tint), fill=shade, clip=True)
-        self.attach(Shape(sky, heap, clip=True))
+        heap = Shape(body, Shape(light, fill=tint, inked=False), fill=shade, clip=True)
+        # The edge is behind the cloud, so only its outer side shows and the puffs stay joined.
+        edge = Shape(body, **{**_EDGE, "stroke_width": 0.06})
+        self.attach(Shape(sky, edge, heap, clip=True))
 
     def drift(self, speed: float = 0.1) -> Cloud:
         """Slide sideways at ``speed`` units a second."""
@@ -86,7 +91,7 @@ class Hills(Shape):
             ridge.append((x, height + y))
         ends = [Corner(_WIDE / 2, -12), Corner(-_WIDE / 2, -12)]
         points = [Corner(*ridge[0]), *ridge[1:-1], Corner(*ridge[-1]), *ends]
-        super().__init__(Path.smooth(points, closed=True), fill=fill, **kwargs)
+        super().__init__(Path.smooth(points, closed=True), fill=fill, **{**_EDGE, **kwargs})
 
 
 class City(Group):
@@ -108,7 +113,7 @@ class City(Group):
                         lights.append(Path.rect(0.1, 0.15).curves[0] + at)
             x += w + rng.choice([0, 0, 0.15])
         self.attach(
-            Shape(Path(blocks, [True] * len(blocks)), fill=fill),
+            Shape(Path(blocks, [True] * len(blocks)), fill=fill, **_EDGE),
             Shape(Path(lights, [True] * len(lights)), fill=windows),
         )
 
@@ -134,7 +139,8 @@ class Petals(Cel):
             }  # fmt: skip
             fill = mix_color(tint, "white", rng.uniform(0, 0.45))
             self.flights.append(flight)
-            self.attach(Shape(petal, fill=fill).scale(size * near))
+            edge = {**_EDGE, "stroke_width": 0.022 / (size * near)}
+            self.attach(Shape(petal, fill=fill, **edge).scale(size * near))
         self._size = size
         self._fly()
         self.add_updater(Petals._advance)

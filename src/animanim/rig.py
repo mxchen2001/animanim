@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .cel import Cel
+from .style import Style
 
 
 class Rig(Cel):
@@ -10,7 +11,7 @@ class Rig(Cel):
 
     List the parameters in ``params`` with their defaults, and rebuild the child cels from them
     in ``pose``. Each parameter becomes an attribute that ``.animate.set`` can change. ``pose``
-    runs only when a parameter has changed.
+    runs only when a parameter or the art style has changed.
     """
 
     params: dict[str, float] = {}
@@ -34,12 +35,12 @@ class Rig(Cel):
             setattr(self, name, float(value))
         return self
 
-    def pose(self) -> None:
-        """Rebuild the child cels from the parameters."""
+    def pose(self, style: Style) -> None:
+        """Rebuild the child cels from the parameters, in the proportions of ``style``."""
         raise NotImplementedError
 
-    def prepare(self):
-        state = tuple(getattr(self, name) for name in self.params)
+    def prepare(self, style):
+        state = (style, *(getattr(self, name) for name in self.params))
         if state != self._posed:
-            self.pose()
+            self.pose(style)
             self._posed = state

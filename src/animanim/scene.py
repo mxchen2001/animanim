@@ -9,10 +9,12 @@ import numpy as np
 import skia
 
 from .animation import Together, as_animation
+from .brush import GRAIN_HOLD, Brush, Finisher
 from .camera import Camera
 from .cel import Cel, skia_matrix
 from .color import color, to_skia
 from .config import Config
+from .style import Style, find_style
 from .writer import VideoWriter
 
 
@@ -30,8 +32,11 @@ class Scene:
     """
 
     background = "#10131f"
-    #: How many frames each drawing is held for, unless an animation sets its own ``on``.
-    on = 2
+    #: The art style: a :class:`Style`, or the name of a preset in :mod:`animanim.styles`. It can
+    #: change between calls to ``play``.
+    style: Style | str = "modern"
+    #: How many frames each drawing is held for, or ``None`` to leave it to the style.
+    on: int | None = None
 
     def __init__(self, config: Config | None = None):
         self.config = config or Config()
@@ -41,6 +46,7 @@ class Scene:
         shape = (self.config.pixel_height, self.config.pixel_width, 4)
         self._pixels = np.zeros(shape, dtype=np.uint8)
         self._surface = skia.Surface(self._pixels, colorType=skia.kRGBA_8888_ColorType)
+        self._finisher = Finisher(self.config)
         self._still: tuple[list, skia.Image] | None = None
         self._writer: VideoWriter | None = None
 
@@ -52,6 +58,11 @@ class Scene:
     def time(self) -> float:
         """Seconds of video so far."""
         return self.frame / self.config.fps
+
+    @property
+    def drawing_hold(self) -> int:
+        """How many frames each drawing is held for."""
+        return self.on or find_style(self.style).on
 
     # Contents
 
@@ -112,7 +123,8 @@ class Scene:
         if duration < 0:
             raise ValueError("duration cannot be negative")
         self._still = None
-        if not any(c.updaters for cel in [*self.cels, self.camera] for c in cel.family()):
+        updating = any(c.updaters for cel in [*self.cels, self.camera] for c in cel.family())
+        if not updating and not self._holds():
             if frames:
                 self._emit(set(), True, repeat=frames)
             return
@@ -122,21 +134,31 @@ class Scene:
 
     def _update(self) -> bool:
         dt = 1 / self.config.fps
-        ran = [cel.update(dt) for cel in [*self.cels, self.camera]]
+        ran = [cel.update(dt, self.drawing_hold) for cel in [*self.cels, self.camera]]
         return any(ran)
+
+    def _holds(self) -> set[int]:
+        """How often the styles in use redraw a picture in which nothing moves."""
+        main = find_style(self.style)
+        own = {c.style for cel in self.cels for c in cel.family() if c.style is not None}
+        holds = {style.line.boil for style in {main, *own} if style.line.boil}
+        return holds | ({GRAIN_HOLD} if main.finish.grain > 0 else set())
 
     # Drawing
 
     def _emit(self, moving: set[int], changed: bool, repeat: int = 1) -> None:
-        self.frame += repeat
+        redrawn = any(self.frame % hold == 0 for hold in self._holds())
+        frame, self.frame = self.frame, self.frame + repeat
         if self._writer is None:
             return
-        if changed:  # A held drawing reuses the last picture.
-            self._draw(moving)
+        if changed or redrawn:  # A held drawing reuses the last picture.
+            self._draw(moving, frame)
         self._writer.write(self._pixels, repeat)
 
-    def _draw(self, moving: set[int]) -> None:
+    def _draw(self, moving: set[int], frame: int) -> None:
         canvas = self._surface.getCanvas()
+        style = find_style(self.style)
+        brush = Brush(style, self.config, frame)
         cels = sorted(self.cels, key=lambda c: c.z)
         still = 0
         if id(self.camera) not in moving and not self.camera.updaters:
@@ -145,27 +167,29 @@ class Scene:
                     break
                 still += 1
         # Everything behind the first moving cel is drawn once and reused.
-        key = [id(c) for c in cels[:still]]
+        boils = [frame // hold for hold in sorted(self._holds())]
+        key = [boils, *(id(c) for c in cels[:still])]
         if self._still is None or self._still[0] != key:
-            canvas.clear(to_skia(color(self.background)))
-            self._draw_cels(canvas, cels[:still])
+            canvas.clear(to_skia(style.palette.apply(color(self.background))))
+            self._draw_cels(canvas, brush, cels[:still])
             self._still = (key, self._surface.makeImageSnapshot())
         else:
             canvas.drawImage(self._still[1], 0, 0)
-        self._draw_cels(canvas, cels[still:])
+        self._draw_cels(canvas, brush, cels[still:])
+        self._finisher.apply(self._surface, style, frame)
         self._surface.flushAndSubmit()
 
-    def _draw_cels(self, canvas: skia.Canvas, cels: list[Cel]) -> None:
+    def _draw_cels(self, canvas: skia.Canvas, brush: Brush, cels: list[Cel]) -> None:
         for cel in cels:
             canvas.save()
             canvas.concat(skia_matrix(self.camera.view(cel.parallax)))
-            cel.render(canvas)
+            cel.render(canvas, brush)
             canvas.restore()
 
     def snapshot(self) -> np.ndarray:
         """The current picture as an RGBA array."""
         self._still = None
-        self._draw(set())
+        self._draw(set(), self.frame)
         return self._pixels.copy()
 
     # Output
