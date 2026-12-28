@@ -164,6 +164,24 @@ styles can redraw them.
 with all three. `idle()` adds breathing, blinking and hair that follows the wind and lags behind
 movement.
 
+### Any angle
+
+![Sixteen angles of one character](docs/turnaround.png)
+
+A character can face any direction. Give the angle in degrees, where 0 faces the viewer, 90 the right
+of the screen, and 180 away. A second number looks up or down:
+
+```python
+hero.turn_to(45)
+self.play(hero.animate(run_time=1.5).turn_to(180, pitch=10))
+```
+
+The head, hair and body are `Solid` shapes, each given by three curves: half of the front view, and
+the front and back edges of the side view. The outline is worked out from the solid, and the eyes,
+mouth, fringe and clothes are drawn once from the front and laid on its surface. Every expression,
+art style and design therefore works at every angle, and turns are smooth.
+[examples/turnaround.py](examples/turnaround.py) draws the sheet above.
+
 `Design` changes the look:
 
 ```python

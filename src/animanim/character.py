@@ -1,7 +1,7 @@
 """A ready-made anime character, drawn from the waist up and posed by numbers.
 
-The head works like a Live2D model. Every feature is a set of points on a rounded head, and
-``turn`` and ``nod`` move those points by how far forward they sit, so the face appears to turn.
+The head, hair and body are rounded solids. The outline comes from the solid, and every feature is
+drawn once, from the front, then laid on the surface. So the same drawing works from any angle.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from .cel import Cel, Group, Shape
 from .color import Gradient, color, mix_color
 from .geometry import Corner, Path
 from .rig import Rig
+from .solid import Solid, View, join
 from .style import Face
 
 C = Corner
@@ -85,6 +86,8 @@ class Character(Rig):
         **FACE,
         "turn": 0,  # -1 to 1, the head turning to the left or right of the screen
         "nod": 0,  # -1 to 1, looking down or up
+        "yaw": 0,  # the direction the whole figure faces, in degrees: 90 is right, 180 is away
+        "pitch": 0,  # the head looking up, in degrees
         "tilt": 0,  # the head leaning, in radians
         "blink": 0,  # 1 closes the eyes whatever the expression is
         "talk": 0,  # how open the mouth is while speaking, on top of the expression
@@ -122,6 +125,12 @@ class Character(Rig):
         """Face a direction, each axis from -1 to 1. The eyes lead and the head follows."""
         return self.set(turn=x * 0.8, nod=y * 0.7, gaze_x=x * 0.7, gaze_y=y * 0.6)
 
+    def turn_to(self, yaw: float, pitch: float = 0) -> Character:
+        """Face any direction, in degrees. 0 is towards the viewer, 90 is the right of the screen
+        and 180 is away. The body turns too. For a glance that leaves the body still, use
+        ``look``."""
+        return self.set(yaw=yaw, pitch=pitch)
+
     def idle(self, wind: float = 0.3, seed: int = 0) -> Character:
         """Keep the character alive: breathing, blinking now and then, hair moving in the wind.
 
@@ -156,13 +165,14 @@ class Character(Rig):
 
     def pose(self, style):
         self.face = self.design.face or style.face
+        self._build_solids()
         self.head.scaling = self.back_hair.scaling = np.full(2, self.face.head)
         for part in (self.back_hair, self.body, self.head):
             part.detach(*part.children)
         self.back_hair.rotation = self.head.rotation = self.tilt
         self.body.pos = np.array([0, self.breath * 0.025])
         self.head.pos = self.back_hair.pos = np.array([0, self.breath * 0.035])
-        self._pose_back_hair()
+        self._pose_hair_shell()
         self._pose_body()
         self._pose_head()
         for part in (self.back_hair, self.body, self.head):
@@ -179,17 +189,51 @@ class Character(Rig):
                   C(9, -6), C(9, 2.2)]  # fmt: skip
         return Shape(Path.smooth(_side(points, side), closed=True), fill="black", role="cast", z=99)
 
-    def _on_head(self, points, depth: float = 1.0) -> list:
-        """Turn points drawn facing forwards by the head's angles, keeping corners sharp."""
-        yaw, pitch = self.turn * 0.38, self.nod * 0.3
-        out = []
-        for p in points:
-            x, y = p
-            z = math.sqrt(max(1.5 - x * x, 0.05)) * depth
-            x = x * math.cos(yaw) + z * math.sin(yaw)
-            y = y * math.cos(pitch) + z * math.sin(pitch)
-            out.append(Corner(x, y) if isinstance(p, Corner) else (x, y))
-        return out
+    def _build_solids(self):
+        yaw = math.radians(self.yaw)
+        self.view = View(yaw + self.turn * 0.5, math.radians(self.pitch) + self.nod * 0.36)
+        self.stance = View(yaw)
+        low, jaw = self._lower, self.face.jaw
+        side = [(0, 1.25), (0.72, 1.0), (1.0, 0.4), (0.97, -0.1), (0.88, -0.5), (0.54, -0.93),
+                (0.2, -1.17), (0, -1.22)]  # fmt: skip
+        front = [(0, 1.25), (0.62, 1.02), (0.9, 0.55), (0.94, 0.15), (0.88, -0.2), (0.93, -0.5),
+                 (0.9, -0.66), (0.92, -0.78), (0.87, -0.88), (0.88, -1.06), (0.8, -1.17),
+                 (0.6, -1.22)]  # fmt: skip
+        back = [(0, 1.25), (-0.72, 1.02), (-1.08, 0.5), (-1.05, 0.0), (-0.75, -0.42),
+                (-0.3, -0.72), (0.05, -0.98), (0.35, -1.13), (0.6, -1.22)]  # fmt: skip
+        nose = ([low(y) for y in (-0.7, -0.6, -0.51, -0.35, -0.2, 0.0)],
+                [0, 0.05, 0.2, 0.13, 0.06, 0])  # fmt: skip
+        eyes, cheeks = -0.16 + self.face.eye_level, low(-0.5)
+
+        def relief(angle, y):
+            """The nose, and the dip beside the eyes that shows when the head is half turned."""
+            x = self.skull.ring(y)[0] * np.sin(angle)
+            ahead = np.cos(angle) > 0
+            bridge = np.interp(y, *nose) * min(self.face.nose, 1) * np.exp(-((x / 0.13) ** 2))
+            beside = np.exp(-(((np.abs(angle) - 0.75) / 0.35) ** 2))
+            dip = 0.05 * np.exp(-(((y - eyes) / 0.17) ** 2))
+            swell = 0.035 * np.exp(-(((y - cheeks) / 0.2) ** 2))
+            return ahead * (bridge + beside * (swell - dip))
+
+        self.skull = Solid(
+            [(x * (jaw if y < -0.05 else 1), low(y)) for x, y in side],
+            [(z, low(y)) for z, y in front],
+            [(z, low(y)) for z, y in back],
+            relief,
+        )
+        self.shell = Solid(*_SHELL[self.design.hair_style])
+
+    def _on_head(self, points, lift: float = 0) -> list:
+        """Lay points drawn facing forwards on the head, keeping corners sharp."""
+        return self.skull.wrap(points, self.view, lift)
+
+    def _on_hair(self, points, lift: float = 0) -> list:
+        return self.shell.wrap(points, self.view, lift)
+
+    def _in_space(self, points) -> list:
+        """Project points given as ``(x, y, z)``."""
+        x, y, _ = self.view.project(*np.array(points, dtype=float).T)
+        return list(zip(x.tolist(), y.tolist(), strict=True))
 
     def _lower(self, y: float) -> float:
         """Stretch the face below the eyes, for a longer or shorter chin."""
@@ -209,75 +253,134 @@ class Character(Rig):
         stroke = self.line if stroke is None else stroke
         return Shape(Path.smooth(points), stroke=stroke, stroke_width=width, taper=taper)
 
-    def _pose_back_hair(self):
-        shape = _BACK_HAIR[self.design.hair_style]
-        points = self._blow(self._on_head(_mirrored(shape), -0.25), 0.2)
-        inner = [(x * 0.8, y + 0.12) for x, y in points]
-        shade = Shape(Path.smooth(inner, closed=True), fill=self.hair_shade, role="shade")
-        self.back_hair.attach(
-            Shape(
-                Path.smooth(points, closed=True),
-                shade,
-                fill=mix_color(self.hair, self.hair_shade, 0.35),
-                stroke=self.line,
-                stroke_width=0.035,
-                clip=True,
-            )
+    def _pose_hair_shell(self):
+        """The hair around the skull. ``back_hair`` is behind the body and ``head`` before it."""
+        style, view = self.design.hair_style, self.view
+        opening, hem = _OPENING[style], _hem(*_HEMS[style])
+
+        def edge(y):
+            angle = np.interp(y, *opening)
+            # Long hair falls behind the arms, which shows when the figure is seen from the side.
+            return np.radians(angle + 40 * view.sin**2 * np.clip((-1.0 - y) / 0.6, 0, 1))
+
+        def sheet(far):
+            parts = self.shell.sheet(view, edge, hem, far)
+            return [Path.smooth(self._blow(p, 0.2, 0.7), closed=True) for p in parts]
+
+        ink = {"stroke": self.line, "stroke_width": 0.035}
+        inside = mix_color(self.hair, self.hair_shade, 0.35)
+        for path in sheet(far=True):
+            shade = Path([c * (0.8, 1) + (0, 0.14) for c in path.curves], path.closed)
+            self.back_hair.attach(
+                Shape(path, Shape(shade, fill=self.hair_shade, role="shade"), fill=inside,
+                      clip=True, **ink)
+            )  # fmt: skip
+        near, self._spike_lines = sheet(far=False), []
+        for spike in _SPIKES[style]:
+            path, lines, nearness = self._spike(*spike)
+            if nearness > 0:
+                near.append(path)
+                self._spike_lines += lines
+            else:
+                self.back_hair.attach(Shape(path, fill=self.hair, **ink))
+        # The top of the head is all hair, whichever way it leans.
+        crown = view.level + 0.3 * abs(view.up)
+        near.append(Path.smooth([p for p in self.shell.outline(view) if p[1] > crown], closed=True))
+        self._hair_edge = whole = join(near)
+        self.back_hair.attach(Shape(whole, fill=self.hair, **ink))
+        self._near_hair = Shape(whole, fill=self.hair, **ink)
+        if view.cos > 0.3:  # Facing the viewer, so the lower hair falls behind the shoulders.
+            above = Path.rect(9, 6).curves[0] + (0, 3 - 1.7)
+            self._near_hair = Shape(Path([above], [True]), self._near_hair, clip=True)
+
+    def _spike(self, angle: float, y: float, size: float) -> tuple[Path, list, float]:
+        """A tuft that sticks out of the hair, as its outline, the lines that show on it, and
+        how near it is."""
+        angle, view = math.radians(angle), self.view
+        around = np.linspace(0, 2 * math.pi, 8, endpoint=False)
+        reach = self.shell.ring(y)[0] + 0.05
+        ring = self.shell.at(
+            angle + 0.8 * size * np.cos(around) / reach, y + 0.75 * size * np.sin(around), -0.06
         )
+        x, up, _ = view.project(*ring)
+        px, py, pz = self.shell.at(angle, y, size)
+        rise = 0.9 * size if y > 1.1 else -0.6 * size
+        tx, ty, _ = (float(v) for v in view.project(px, py + rise, pz))
+        facing = math.cos(angle - view.center)
+        cx, cy = x.mean(), up.mean()
+        # The two sides of a cone are where its base is widest across the direction it points.
+        offset = (x - cx) * (ty - cy) - (up - cy) * (tx - cx)
+        i, j = offset.argmax(), offset.argmin()
+        a, b, tip = (float(x[i]), float(up[i])), (float(x[j]), float(up[j])), C(tx, ty)
+
+        def side(p):  # Both sides bend inwards, towards the middle of the tuft.
+            return ((p[0] + tx) / 2 * 0.86 + cx * 0.14, (p[1] + ty) / 2 * 0.86 + cy * 0.14)
+
+        path = Path.smooth([C(*a), side(a), tip, side(b), C(*b)], closed=True)
+        lines = []
+        if facing > 0.35 and y < 1.1:
+            lines = [[tip, side(p), p] for p in (a, b)]
+        return path, lines, facing
 
     def _pose_body(self):
         d, ink = self.design, 0.035
         shade = mix_color(d.top, "#8a86c4", 0.35)
         low = -2.05 if d.outfit == "shirt" else -2.35
+        view, bust = self.stance, _BUST
+        facing = view.cos > -0.05
+        collar = [C(-0.2, -1.38), (-0.32, -1.52), C(-0.62, -1.75), C(0, low), C(0.62, -1.75),
+                  (0.32, -1.52), C(0.2, -1.38)]  # fmt: skip
+        throat = [Path.smooth(_tube(_NECK, view), closed=True)]
+        if bust.seen(collar, view) > 0.2:
+            throat.append(Path.smooth(bust.wrap(collar, view), closed=True))
+        chin = self.skull.wrap([(0, self._lower(-1.1))], self.view)[0][0] * self.face.head
+        under = [C(-0.9, -0.5), C(chin - 0.55, -1.32), (chin, -1.62), C(chin + 0.55, -1.24),
+                 C(0.9, -0.5)]  # fmt: skip
         neck = Shape(
-            Path.smooth([C(-0.3, -0.8), (-0.29, -1.35), C(-0.62, -1.75), C(0, low),
-                         C(0.62, -1.75), (0.29, -1.35), C(0.3, -0.8)], closed=True),
-            Shape(
-                Path.smooth([C(-0.6, -0.8), C(-0.5, -1.38), (self.turn * 0.2, -1.62),
-                             C(0.5, -1.28), C(0.6, -0.8)], closed=True),
-                fill=self.skin_shade,
-                role="shade",
-            ),
+            join(throat),
+            Shape(Path.smooth(under, closed=True), fill=self.skin_shade, role="shade"),
             fill=self.skin, stroke=self.line, stroke_width=ink, clip=True,
         )  # fmt: skip
-        # Sleeves go behind the torso.
+        arms = {}
         for side in (-1, 1):
-            arm = [(1.02, -1.86), (1.42, -2.12), (1.62, -2.8), (1.72, -3.7), C(1.74, -5.2),
-                   C(1.12, -5.2), (1.1, -3.6), C(1.0, -2.7)]  # fmt: skip
-            fold = [C(1.0, -2.6), (1.24, -3.3), (1.3, -4.2), C(1.34, -5.3), C(0.9, -5.3)]
-            self.body.attach(
-                Shape(
-                    Path.smooth(_side(arm, side), closed=True),
-                    Shape(Path.smooth(_side(fold, side), closed=True), fill=shade, role="shade"),
-                    fill=d.top,
-                    stroke=self.line,
-                    stroke_width=ink,
-                    clip=True,
-                )  # fmt: skip
-            )
-        torso = _mirrored([C(0, -1.7), C(0.5, -1.68), (0.92, -1.84), C(1.12, -2.05), (1.06, -2.9),
-                           (0.93, -3.7), (0.98, -4.5), C(1.06, -5.2), C(0, -5.2)])  # fmt: skip
+            rows = [(y, x * side, half, 0, deep) for y, x, half, _, deep in _ARM]
+            path = Path.smooth(_tube(rows, view), closed=True)
+            fold = Path([c + (-0.2 * side * (1 if facing else -1), -0.35) for c in path.curves],
+                        path.closed)  # fmt: skip
+            arms[side] = Shape(path, Shape(fold, fill=shade, role="shade"), fill=d.top,
+                               stroke=self.line, stroke_width=ink, clip=True)  # fmt: skip
+        # Sleeves go behind the torso, except one that is turned towards the viewer.
+        near = None if abs(view.sin) < 0.35 else (-1 if view.sin > 0 else 1)
+        self.body.attach(*(arm for side, arm in arms.items() if side != near))
+        torso = _tube(_TORSO, view)
         flank = [C(1.1, -2.5), (0.86, -2.95), (0.72, -3.6), (0.76, -4.4), C(0.7, -5.3),
                  C(1.3, -5.3)]  # fmt: skip
         under_bow = [C(-0.5, -3.0), (-0.42, -3.3), (0, -3.42), (0.42, -3.3), C(0.5, -3.0)]
-        bow_shadow = Shape(Path.smooth(under_bow, closed=True), fill=shade, role="shade")
-        self.body.attach(
-            Shape(
-                Path.smooth(torso, closed=True),
-                Shape(Path.smooth(flank, closed=True), fill=shade, role="shade"),
-                *([] if d.outfit == "shirt" else [bow_shadow]),
-                fill=d.top,
-                clip=True,
-            ),
-            neck,
-        )
-        for side in (-1, 1):  # The line starts at the armpit, so the shoulder stays smooth.
-            seam = [(1.1, -2.5), (1.05, -2.95), (0.93, -3.7), (0.98, -4.5), (1.06, -5.4)]
-            self.body.attach(self._ink(_side(seam, side), ink * 1.2, "start"))
+        shape = Shape(Path.smooth(torso, closed=True), fill=d.top, clip=True)
+        for points, wanted in ((flank, True), (under_bow, d.outfit == "sailor")):
+            if wanted and bust.seen(points, view) > 0.3:
+                on_bust = Path.smooth(bust.wrap(points, view), closed=True)
+                shape.attach(Shape(on_bust, fill=shade, role="shade"))
+        self.body.attach(*((shape, neck) if facing else (neck, shape)))
+        if near is not None:
+            self.body.attach(arms[near])
+        half, armpit = len(_TORSO), -2.4 if near is None else -1.9
+        for edge in (torso[:half], torso[: half - 1 : -1]):
+            # The line starts at the armpit, so the shoulder stays smooth.
+            self.body.attach(self._ink([p for p in edge if p[1] < armpit], ink * 1.2, "start"))
+            if d.outfit == "shirt":  # A sailor collar covers the shoulders.
+                shoulder = [p for p in edge if -2.0 < p[1] < -1.7]
+                self.body.attach(self._ink(shoulder, ink, "end"))
         if d.outfit == "shirt":
             self._pose_shirt(ink)
         else:
             self._pose_sailor(ink)
+
+    def _wear(self, points, back: bool = False, closed: bool = True) -> Path | None:
+        """Lay part of the clothes on the body, or return ``None`` if it is out of sight."""
+        if _BUST.seen(points, self.stance, back) < (0.9 if not closed else 0.45 if back else 0.3):
+            return None
+        return Path.smooth(_BUST.wrap(points, self.stance, 0.02, back), closed=closed)
 
     def _pose_shirt(self, ink: float):
         """A collared shirt with a narrow tie, and a few folds."""
@@ -287,41 +390,48 @@ class Character(Rig):
         knot = [C(-0.14, -1.94), C(0.14, -1.94), C(0.08, -2.24), C(-0.08, -2.24)]
         shadow = [C(-0.02, -2.2), C(0.2, -2.3), C(0.32, -4.4), C(0.1, -4.7)]
         line = {"stroke": self.line, "stroke_width": ink}
-        self.body.attach(
-            Shape(Path.smooth(shadow, closed=True), fill=shade, role="shade"),
-            Shape(Path.smooth(blade, closed=True), fill=d.scarf, **line),
-            Shape(Path.smooth(knot, closed=True), fill=d.scarf, **line),
-        )
+        parts = [(shadow, {"fill": shade, "role": "shade"}), (blade, {"fill": d.scarf, **line}),
+                 (knot, {"fill": d.scarf, **line})]  # fmt: skip
+        flap = [C(0.3, -1.36), (0.46, -1.42), C(0.64, -1.62), C(0.6, -2.34), C(0.02, -1.98)]
+        parts += [(_side(flap, side), {"fill": d.top, **line}) for side in (-1, 1)]
+        for points in _COLLAR.band(0.8, 2 * math.pi - 0.8, -1.27, -1.84, self.stance):
+            self.body.attach(Shape(Path.smooth(points, closed=True), fill=d.top, **line))
+        for points, look in parts:
+            if path := self._wear(points):
+                self.body.attach(Shape(path, **look))
+        folds = [[(0.34, -2.6), (0.36, -3.6), (0.34, -5.3)]]
         for side in (-1, 1):
-            flap = [C(0.3, -1.36), (0.46, -1.42), C(0.64, -1.62), C(0.6, -2.34), C(0.02, -1.98)]
-            self.body.attach(Shape(Path.smooth(_side(flap, side), closed=True), fill=d.top, **line))
-            for fold in ([(1.0, -2.62), (0.82, -2.72), (0.7, -2.9)], [(0.98, -2.9), (0.84, -3.06)],
-                         [(1.66, -3.5), (1.5, -3.56), (1.38, -3.7)]):  # fmt: skip
-                self.body.attach(self._ink(_side(fold, side), ink * 0.9, "end"))
-        self.body.attach(self._ink([(0.34, -2.6), (0.36, -3.6), (0.34, -5.3)], ink * 0.8))
+            folds += [_side([(1.0, -2.62), (0.82, -2.72), (0.7, -2.9)], side),
+                      _side([(0.98, -2.9), (0.84, -3.06)], side)]  # fmt: skip
+        for fold in folds:
+            if path := self._wear(fold, closed=False):
+                self.body.attach(Shape(path, stroke=self.line, stroke_width=ink * 0.9, taper="end"))
+        yoke = [(-0.9, -2.3), (0, -2.42), (0.9, -2.3)]
+        if path := self._wear(yoke, back=True, closed=False):
+            self.body.attach(Shape(path, stroke=self.line, stroke_width=ink * 0.8, taper="both"))
 
     def _pose_sailor(self, ink: float):
         """A sailor collar with a stripe, and a scarf tied at the front."""
         d = self.design
+        line = {"stroke": self.line, "stroke_width": ink}
+
+        def flap(points, stripe, back=False):
+            path = self._wear(points, back)
+            if path is None:
+                return
+            trim = Path.smooth(_BUST.wrap(stripe, self.stance, 0.02, back))
+            trim = Shape(trim, stroke=d.top, stroke_width=0.045, inked=False)
+            self.body.attach(Shape(path, trim, fill=d.collar, clip=True, **line))
+
+        flap([C(-0.4, -1.36), (0, -1.42), C(0.4, -1.36), C(1.05, -1.92), C(0.98, -2.86),
+              (0, -2.94), C(-0.98, -2.86), C(-1.05, -1.92)],
+             [C(0.94, -1.8), C(0.86, -2.72), (0, -2.8), C(-0.86, -2.72), C(-0.94, -1.8)],
+             back=True)  # fmt: skip
         for side in (-1, 1):
             collar = [C(0.36, -1.5), (0.72, -1.7), C(1.12, -1.98), (1.0, -2.3), C(0.88, -2.52),
                       (0.45, -2.62), C(0, -2.95), C(0.34, -2.1)]  # fmt: skip
             stripe = [C(1.02, -1.98), (0.9, -2.24), C(0.8, -2.4), (0.4, -2.5), C(0.05, -2.78)]
-            self.body.attach(
-                Shape(
-                    Path.smooth(_side(collar, side), closed=True),
-                    Shape(
-                        Path.smooth(_side(stripe, side)),
-                        stroke=d.top,
-                        stroke_width=0.045,
-                        inked=False,
-                    ),
-                    fill=d.collar,
-                    stroke=self.line,
-                    stroke_width=ink,
-                    clip=True,
-                )  # fmt: skip
-            )
+            flap(_side(collar, side), _side(stripe, side))
         scarf_shade = mix_color(d.scarf, "#4a1040", 0.35)
         flutter = self.hair_sway * 0.1
         for side in (-1, 1):
@@ -331,50 +441,83 @@ class Character(Rig):
             wing = [C(0, -2.86), (0.3, -2.66), C(0.62, -2.72), (0.6, -2.98), C(0.5, -3.14),
                     (0.25, -3.06)]  # fmt: skip
             fold = [C(0, -2.9), (0.3, -2.92), C(0.5, -3.2), C(0.2, -3.2)]
-            self.body.attach(
-                Shape(Path.smooth(_side(tail, side), closed=True), fill=scarf_shade,
-                      stroke=self.line, stroke_width=ink),
-                Shape(Path.smooth(_side(wing, side), closed=True),
-                      Shape(Path.smooth(_side(fold, side), closed=True), fill=scarf_shade,
-                            role="shade"),
-                      fill=d.scarf, stroke=self.line, stroke_width=ink, clip=True),
-            )  # fmt: skip
-        knot = Path.rect(0.26, 0.3, 0.09)
-        self.body.attach(
-            Shape(knot, fill=d.scarf, stroke=self.line, stroke_width=ink).place(0, -2.9)
-        )
+            if path := self._wear(_side(tail, side)):
+                self.body.attach(Shape(path, fill=scarf_shade, **line))
+            if path := self._wear(_side(wing, side)):
+                crease = Path.smooth(_BUST.wrap(_side(fold, side), self.stance, 0.02), closed=True)
+                self.body.attach(
+                    Shape(path, Shape(crease, fill=scarf_shade, role="shade"), fill=d.scarf,
+                          clip=True, **line)
+                )  # fmt: skip
+        knot = [C(-0.13, -2.75), C(0.13, -2.75), C(0.13, -3.05), C(-0.13, -3.05)]
+        if path := self._wear(knot):
+            self.body.attach(Shape(path, fill=d.scarf, **line))
 
     def _pose_head(self):
-        head, on = self.head, self._on_head
-        for side in (-1, 1):
-            ear = [(0.93, 0.12), (1.1, 0.14), (1.1, -0.14), (0.95, -0.34)]
-            head.attach(
-                Shape(Path.smooth(on(_side(ear, side), 0), closed=True), fill=self.skin,
-                      stroke=self.line, stroke_width=0.03)
-            )  # fmt: skip
-        outline = [(0, 1.25), (0.72, 1.0), (1.0, 0.4), (0.97, -0.1), (0.88, -0.5),
-                   (0.54, -0.93), (0.2, -1.17), (0, -1.22)]  # fmt: skip
-        outline = [(x * (self.face.jaw if y < -0.05 else 1), self._lower(y)) for x, y in outline]
+        head, on, view = self.head, self._on_head, self.view
+        # The lock on the far side hangs behind the face.
+        self._far_lock = 0 if abs(view.sin) < 0.3 else (1 if view.sin > 0 else -1)
+        if self._far_lock and view.cos > -0.3:
+            lock = _side(_SIDE_LOCK[self.design.hair_style], self._far_lock)
+            lock = self._side_lock(lock, self._far_lock, hide=False)
+            if _across(lock.path) > 0.2:  # Seen edge-on, it would only be a stray line.
+                head.attach(lock)
+        ears = {side: self._ear(side) for side in (-1, 1)}
+        near = [side for side in ears if side * view.sin < -0.12]
+        head.attach(*(ears[side] for side in ears if side not in near))
         face = Shape(
-            Path.smooth(on(_mirrored(outline), 0.22), closed=True),
+            Path.smooth(self.skull.outline(view), closed=True),
             fill=self.skin, stroke=self.line, stroke_width=0.035, clip=True,
         )  # fmt: skip
-        bangs = [self._blow(on(lock, 0.75), 0.6, 0.8) for lock in _BANGS[self.design.hair_style]]
-        for lock in bangs:  # The fringe casts a shadow on the forehead.
+        head.attach(face)
+        locks = _BANGS[self.design.hair_style]
+        for lock in locks:  # The fringe casts a shadow on the forehead.
             fallen = [type(p)(x * 0.98, y - 0.11) if isinstance(p, C) else (x * 0.98, y - 0.11)
                       for p in lock for x, y in [p]]  # fmt: skip
-            face.attach(Shape(Path.smooth(fallen, closed=True), fill=self.skin_shade, role="shade"))
+            if self.skull.seen(fallen, view) > 0.2:
+                fallen = Path.smooth(self._blow(on(fallen), 0.6, 0.8), closed=True)
+                face.attach(Shape(fallen, fill=self.skin_shade, role="shade"))
         for side in (-1, 1):
-            face.attach(self._blush(side).set_opacity(np.clip(self.blush, 0, 1) * 0.6))
-        head.attach(face)
-        self._pose_nose()
-        self._pose_mouth()
+            if self.skull.seen([(0.4 * side, -0.5), (0.68 * side, -0.5)], view) > 0.4:
+                face.attach(self._blush(side).set_opacity(np.clip(self.blush, 0, 1) * 0.6))
+        head.attach(*(ears[side] for side in near))
+        if view.cos < -0.2:  # From behind, the neck covers the jaw.
+            rows = [(-0.3, *_NECK[0][1:]), _NECK[1], (-1.32, *_NECK[1][1:])]
+            size = self.face.head
+            nape = [C(x / size, y) for x, y in _tube(rows, self.stance)]
+            head.attach(
+                Shape(Path.smooth(nape, closed=True), fill=self.skin),
+                self._ink(nape[:3], 0.035, "start"),
+                self._ink(nape[:2:-1], 0.035, "start"),
+            )
+        if self.skull.seen([(0, -0.5)], view):
+            self._pose_nose()
+        self._pose_mouth(face)
+        sides = [side for side in (-1, 1) if self._eye_seen(side)]
         eyes = Group()
         head.attach(eyes)
-        self._pose_front_hair(bangs)
-        for side in (-1, 1):  # Lashes and brows show through the fringe, as is usual in anime.
+        self._pose_front_hair(locks)
+        for side in sides:  # Lashes and brows show through the fringe, as is usual in anime.
             self._pose_eye(eyes, side)
-            self._pose_brow(side)
+            if self.skull.seen([(0.3 * side, 0.2), (0.45 * side, 0.2)], view) == 1:
+                self._pose_brow(side)
+
+    def _eye_seen(self, side: int) -> bool:
+        x, half = 0.47 * self.face.eye_spacing, 0.22 * self.face.eye_width
+        across = [(side * (x + half * k / 4), -0.2) for k in range(-4, 5)]
+        return self.skull.seen(across, self.view) > 0.5
+
+    def _ear(self, side: int) -> Shape:
+        rim = [(0.94, 0.14, 0.06), (1.03, 0.2, -0.1), (1.11, 0.1, -0.24), (1.08, -0.1, -0.24),
+               (1.0, -0.3, -0.12), (0.93, -0.36, 0.0), (0.93, -0.1, 0.06)]  # fmt: skip
+        fold = [(1.0, 0.08, -0.02), (1.08, 0.08, -0.14), (1.06, -0.08, -0.15), (1.0, -0.2, -0.06)]
+        rim, fold = (self._in_space([(x * side, y, z) for x, y, z in p]) for p in (rim, fold))
+        ear = Shape(Path.smooth(rim, closed=True), fill=self.skin, stroke=self.line,
+                    stroke_width=0.03, clip=True)  # fmt: skip
+        if side * self.view.sin < -0.3:
+            ear.attach(Shape(Path.smooth(fold, closed=True), fill=self.skin_shade, role="shade"),
+                       self._ink(fold, 0.022))  # fmt: skip
+        return ear
 
     def _blush(self, side: int) -> Cel:
         on, y = self._on_head, self._lower(-0.58)
@@ -394,13 +537,18 @@ class Character(Rig):
     def _pose_nose(self):
         size, y = self.face.nose, self._lower(-0.53)
         ink = mix_color(self.line, "red", 0.3)
+        thin = 0.028 * min(size, 1)
+        # The line along the nose is a short tick from the front, and grows as the head turns.
+        turned = min(abs(self.view.sin) * 1.6, 1)
+        bridge = [(0.0, y + (0.03 + 0.12 * turned) * size), (0.03 * (1 - turned), y + 0.015 * size),
+                  (0.012 * (1 - turned), y - 0.05 * size)]  # fmt: skip
         if self.face.nostrils:
-            marks = [[(side * 0.04, -0.02), (side * 0.085, 0.012)] for side in (-1, 1)]
-        else:
-            marks = [[(0.0, 0.03), (0.03, -0.015), (0.012, -0.04)]]
-        for mark in marks:
-            points = self._on_head([(x * size, y + dy * size) for x, dy in mark], 1.12)
-            self.head.attach(self._ink(points, 0.028 * min(size, 1), stroke=ink))
+            for side in (-1, 1):
+                mark = [(side * 0.04 * size, y - 0.03 * size), (side * 0.085 * size, y)]
+                if self.skull.seen(mark, self.view) > 0.5:
+                    self.head.attach(self._ink(self._on_head(mark), thin, stroke=ink))
+        if not self.face.nostrils or turned > 0.4:
+            self.head.attach(self._ink(self._on_head(bridge), thin, stroke=ink))
 
     def _pose_eye(self, eyes: Group, side: int):
         on, face = self._on_head, self.face
@@ -491,15 +639,17 @@ class Character(Rig):
         ink = mix_color(self.hair_shade, self.line, 0.75)
         self.head.attach(self._ink(self._on_head(points), 0.055 * self.face.brows, stroke=ink))
 
-    def _pose_mouth(self):
+    def _pose_mouth(self, face: Shape):
         on = self._on_head
         gape = max(self.mouth_open, 0) + max(self.talk, 0) * 0.75
         width = 0.2 * self.mouth_width * (1 + self.talk_width * max(self.talk, 0))
         width *= self.face.mouth
         y, curl = self._lower(-0.82), self.smile * 0.055 * self.face.mouth
+        if self.skull.seen([(width * k / 4, y) for k in range(-4, 5)], self.view) < 0.2:
+            return
         if gape < 0.06:
             points = [(-width, y + curl), (0, y - curl * 0.8), (width, y + curl)]
-            self.head.attach(self._ink(on(points), 0.034))
+            face.attach(self._ink(on(points), 0.034))
             return
         gape = min(gape, 1.2)
         top = [C(-width, y + curl + 0.02), (0, y - curl * 0.1 + 0.03), C(width, y + curl + 0.02)]
@@ -520,51 +670,84 @@ class Character(Rig):
         )  # fmt: skip
         if gape > 0.35 and width > 0.12:
             inside.attach(Shape(Path.smooth(on(teeth), closed=True), fill="white"))
-        self.head.attach(inside)
+        face.attach(inside)
 
-    def _pose_front_hair(self, bangs):
-        on, style = self._on_head, self.design.hair_style
-        ink = {"stroke": self.line, "stroke_width": 0.032}
-        for side in (-1, 1):
-            lock = self._blow(on(_side(_SIDE_LOCK[style], side), 0.35), 0.4)
-            inner = [type(p)(p[0] + 0.13 * side, p[1]) if isinstance(p, C)
-                     else (p[0] + 0.13 * side, p[1]) for p in lock]  # fmt: skip
-            self.head.attach(
-                Shape(Path.smooth(lock, closed=True),
-                      Shape(Path.smooth(inner, closed=True), fill=self.hair_shade, role="shade"),
-                      fill=self.hair, clip=True, **ink)
-            )  # fmt: skip
-        # The crown is one shape, so the locks join it without a seam.
-        crown = Shape(
-            Path.smooth(on(_mirrored(_CROWN[style]), 0.45), closed=True), fill=self.hair, **ink
+    def _side_lock(self, lock, side: int, hide: bool = True) -> Shape:
+        # From the side it hangs further back, so that it does not cover the eye.
+        shift = 0.35 * abs(self.view.sin) if hide else 0
+        lock, outer = (
+            Path.smooth(
+                self._blow(self.shell.wrap(lock, self.view, 0.02, shift=by, hide=hide), 0.4),
+                closed=True,
+            )
+            for by in (shift, shift + 0.3)
         )
-        self.head.attach(crown)
-        for lock in bangs:
-            self.head.attach(Shape(Path.smooth(lock, closed=True), fill=self.hair))
+        shade = Shape(outer, fill=self.hair_shade, role="shade")
+        return Shape(lock, shade, fill=self.hair, stroke=self.line, stroke_width=0.032, clip=True)
+
+    def _pose_front_hair(self, locks):
+        on, style, view = self._on_hair, self.design.hair_style, self.view
+        ink = {"stroke": self.line, "stroke_width": 0.032}
+        self.head.attach(self._near_hair)
+        for side in (-1, 1):
+            lock = _side(_SIDE_LOCK[style], side)
+            if side != self._far_lock and self.shell.seen(lock, view) > 0.6:
+                self.head.attach(self._side_lock(lock, side))
+        for lock in locks:
+            if self.shell.seen(lock, view) < 0.62:
+                continue
+            lock = self._blow(on(lock, 0.03), 0.6, 0.8)
+            shape = Path.smooth(lock, closed=True)
+            if _across(shape) < 0.22:
+                continue
+            self.head.attach(Shape(shape, fill=self.hair))
             # The lines fade out towards the roots, so the locks grow out of the crown.
             tip = next(i for i, p in enumerate(lock[1:], 1) if isinstance(p, C))
             for edge in (lock[: tip + 1], lock[: tip - 1 : -1]):
                 self.head.attach(self._ink(edge, 0.042, "start"))
-        # A band of light around the crown.
+        shine = Shape(self._hair_edge, clip=True)
+        self.head.attach(shine)
+        # A band of light around the crown. It belongs to the light, so it stays when hair turns.
+        reach = max(p[0] for p in self.shell.outline(view, 12, 24)[:8]) / 1.17
         for start, end in ((-0.78, -0.42), (-0.34, 0.1), (0.18, 0.4), (0.5, 0.8)):
             mid = (start + end) / 2
 
             def height(x):
-                return 0.98 - 0.36 * x * x
+                return 0.98 - 0.36 * x * x + 0.5 * view.up * view.cos
 
             band = [C(start, height(start)), (mid, height(mid) + 0.055), C(end, height(end)),
                     (mid, height(mid) - 0.075)]  # fmt: skip
-            band = Path.smooth(on(band, 0.7), closed=True)
-            self.head.attach(Shape(band, fill=self.hair_light, role="light"))
+            band = [C(x * reach, y) if isinstance(p, C) else (x * reach, y)
+                    for p in band for x, y in [p]]  # fmt: skip
+            band = Path.smooth(band, closed=True)
+            shine.attach(Shape(band, fill=self.hair_light, role="light"))
+        for line in self._spike_lines:
+            self.head.attach(self._ink(self._blow(line, 0.6), 0.03, "end"))
         for strand in _STRANDS[style]:
-            self.head.attach(self._ink(self._blow(on(strand, 0.5), 0.6), 0.024))
+            if self.shell.seen(strand, view) > 0.6:
+                self.head.attach(self._ink(self._blow(on(strand), 0.6), 0.024))
+        for angle, top, low in _FALLS[style]:  # Strands down the sides and back.
+            a, b = view.center, math.radians(angle)
+            if math.cos(a - b) > 0.35:
+                y = np.linspace(top, low, 5)
+                x, y, _ = view.project(*self.shell.at(b + 0.05 * np.sin(y * 2), y))
+                fall = list(zip(x.tolist(), y.tolist(), strict=True))
+                if view.cos <= 0 or low > -1.1:
+                    self.head.attach(self._ink(self._blow(fall, 0.2, 0.7), 0.024))
         if not self.design.ahoge:
             return
-        ahoge = [C(-0.02, 1.36), (0.02, 1.66), C(0.36 + self.hair_sway * 0.12, 1.74),
-                 (0.14, 1.6), C(0.1, 1.36)]  # fmt: skip
-        self.head.attach(
-            Shape(Path.smooth(on(ahoge, 0.1), closed=True), fill=self.hair, z=-1, **ink)
-        )
+        tuft = [C(-0.02, 1.36), (0.02, 1.66), C(0.36, 1.74), (0.14, 1.6), C(0.1, 1.36)]
+        # It curls forwards as well as sideways, so it shows from every angle.
+        placed = self._in_space([(x, y, x * 0.6) for x, y in tuft])
+        tuft = [C(x, y) if isinstance(p, C) else (x, y)
+                for p, (x, y) in zip(tuft, placed, strict=True)]  # fmt: skip
+        tuft[2] = C(tuft[2][0] + self.hair_sway * 0.12, tuft[2][1])
+        self.head.attach(Shape(Path.smooth(tuft, closed=True), fill=self.hair, z=-1, **ink))
+
+
+def _across(path: Path) -> float:
+    left, _, right, _ = path.bounds()
+    return right - left
 
 
 def _side(points, side: int) -> list:
@@ -583,31 +766,104 @@ def _circle(x: float, y: float, rx: float, ry: float, count: int = 8) -> list:
     return [(x + rx * math.cos(a), y + ry * math.sin(a)) for a in angles]
 
 
-# Hair, drawn facing forwards. Half outlines run from the top to the bottom.
+def _hem(count: int, low: float, high: float) -> list:
+    """Pointed ends all the way round, of uneven lengths so that they look like hair."""
+    out, step = [], 2 * math.pi / count
+    for i in range(count):
+        uneven = 0.3 * math.sin(i * 2.4)
+        out.append(C((i + 0.35 + uneven * 0.4) * step, low + abs(uneven) * (high - low)))
+        out.append(((i + 0.85 + uneven * 0.2) * step, high - uneven * 0.3 * (high - low)))
+    return out
 
-_CROWN = {
-    "loose": [(0, 1.42), (0.62, 1.3), (1.04, 0.86), (1.16, 0.3), C(1.1, -0.1), (0.94, 0.3),
-              (0.7, 0.72), (0, 0.8)],
-    "messy": [(0, 1.44), C(0.16, 1.62), (0.34, 1.46), C(0.66, 1.42), (0.8, 1.2), C(1.2, 1.06),
-              (1.02, 0.84), C(1.36, 0.56), (1.12, 0.46), C(1.36, 0.12), (1.1, 0.16),
-              C(1.22, -0.24), (0.98, 0.2), (0.7, 0.72), (0, 0.8)],
-    "long": [(0, 1.46), (0.62, 1.3), (1.06, 0.82), (1.17, 0.25), C(1.1, -0.1), (0.98, 0.3),
-             (0.7, 0.72), (0, 0.8)],
-    "short": [(0, 1.46), C(0.3, 1.5), (0.62, 1.32), C(0.96, 1.24), (1.08, 0.86), C(1.3, 0.62),
-              (1.17, 0.3), C(1.2, -0.05), (0.98, 0.3), (0.7, 0.72), (0, 0.8)],
-}  # fmt: skip
 
-_BACK_HAIR = {
-    "loose": [(0, 1.38), (0.8, 1.12), (1.12, 0.4), (1.12, -0.4), C(1.16, -1.1), (0.96, -0.86),
-              C(0.84, -1.24), (0.4, -1.0), (0, -1.05)],
-    "messy": [(0, 1.35), (0.8, 1.1), (1.08, 0.4), (1.06, -0.3), C(1.2, -0.72), (1.0, -0.6),
-              C(1.0, -1.0), (0.82, -0.84), C(0.74, -1.2), (0.4, -1.0), (0, -1.05)],
-    "long": [(0, 1.4), (0.8, 1.15), (1.18, 0.4), (1.24, -0.6), (1.34, -1.7), (1.5, -2.7),
-             C(1.66, -3.5), (1.3, -3.2), C(1.12, -3.75), (0.9, -3.3), C(0.55, -3.7), (0.3, -3.3),
-             (0, -3.4)],
-    "short": [(0, 1.4), (0.8, 1.15), (1.16, 0.4), C(1.34, -0.3), (1.1, -0.42), C(1.18, -0.95),
-              (0.85, -0.9), C(0.72, -1.3), (0.4, -1.1), (0, -1.2)],
+def _tube(rows, view: View) -> list:
+    """The outline of an upright limb, from rows of height, centre, half width, and depth."""
+    left, right = [], []
+    for y, x, half, z, deep in rows:
+        middle, reach = x * view.cos + z * view.sin, math.hypot(half * view.cos, deep * view.sin)
+        left.append((middle - reach, y))
+        right.append((middle + reach, y))
+    return [*right, *reversed(left)]
+
+
+# The body. Limbs are rows of height, centre and half width across, then centre and half depth.
+_NECK = [(-0.5, 0, 0.3, -0.12, 0.32), (-1.2, 0, 0.29, -0.2, 0.31), (-1.68, 0, 0.38, -0.2, 0.35)]
+_ARM = [(-1.86, 1.03, 0.02, 0, 0.02), (-1.95, 1.1, 0.12, 0, 0.16), (-2.12, 1.2, 0.22, 0, 0.27),
+        (-2.75, 1.31, 0.3, 0, 0.32), (-3.65, 1.4, 0.31, 0, 0.3),
+        (-5.2, 1.43, 0.31, 0, 0.28)]  # fmt: skip
+_TORSO = [(-1.66, 0, 0.3, -0.15, 0.25), (-1.72, 0, 0.6, -0.12, 0.38), (-1.84, 0, 0.92, -0.08, 0.5),
+          (-2.05, 0, 1.12, -0.05, 0.58), (-2.9, 0, 1.06, 0, 0.62), (-3.7, 0, 0.93, -0.02, 0.54),
+          (-4.5, 0, 0.98, -0.04, 0.55), (-5.4, 0, 1.06, -0.04, 0.6)]  # fmt: skip
+#: The surface that clothes are laid on.
+_BUST = Solid(
+    [(0.42, -1.1), (0.46, -1.36), (0.86, -1.66), (1.18, -1.98), (1.2, -2.6), (1.14, -3.7),
+     (1.2, -5.4)],
+    [(0.1, -1.1), (0.16, -1.36), (0.32, -1.66), (0.5, -1.98), (0.62, -2.7), (0.54, -3.7),
+     (0.58, -5.4)],
+    [(-0.55, -1.1), (-0.58, -1.36), (-0.62, -1.66), (-0.66, -1.98), (-0.66, -2.7), (-0.58, -3.7),
+     (-0.66, -5.4)],
+)  # fmt: skip
+
+
+#: The standing collar of a shirt.
+_COLLAR = Solid(
+    [(0.42, -1.2), (0.47, -1.4), (0.68, -1.85)],
+    [(0.1, -1.2), (0.16, -1.4), (0.36, -1.85)],
+    [(-0.5, -1.2), (-0.56, -1.4), (-0.66, -1.85)],
+)
+
+
+# Hair, drawn facing forwards.
+
+# The surface that hair lies on: half its outline from the front, then its front and back edges
+# from the side.
+_SHELL = {
+    "long": ([(0, 1.46), (0.62, 1.3), (1.06, 0.82), (1.17, 0.25), (1.2, -0.6), (1.32, -1.7),
+              (1.48, -2.7), (1.62, -3.9)],
+             [(0, 1.46), (0.66, 1.26), (1.02, 0.8), (1.05, 0.3), (1.0, -0.2), (0.98, -1.9),
+              (0.98, -3.9)],
+             [(0, 1.46), (-0.78, 1.26), (-1.24, 0.7), (-1.3, 0.1), (-1.2, -0.6), (-1.12, -1.4),
+              (-1.2, -2.5), (-1.36, -3.9)]),
+    "bob": ([(0, 1.44), (0.62, 1.3), (1.05, 0.84), (1.16, 0.3), (1.17, -0.4), (1.12, -1.4)],
+            [(0, 1.44), (0.66, 1.25), (1.02, 0.8), (1.05, 0.3), (1.0, -0.2), (0.98, -1.4)],
+            [(0, 1.44), (-0.78, 1.24), (-1.24, 0.7), (-1.28, 0.1), (-1.12, -0.5), (-0.72, -1.4)]),
 }  # fmt: skip
+_SHELL["loose"] = _SHELL["messy"] = _SHELL["short"] = _SHELL["bob"]
+
+# Where the hair opens around the face: the angle from the front, in degrees, at each height.
+_COVERED = ([-4, -0.2, 0.2, 0.5, 0.72, 0.85], [84, 84, 80, 66, 32, -4])
+_EARS_SHOW = ([-1.4, -0.6, -0.15, 0.15, 0.3, 0.5, 0.72, 0.85], [124, 118, 110, 98, 78, 62, 30, -4])
+_OPENING = {"long": _COVERED, "loose": _COVERED, "messy": _EARS_SHOW, "short": _EARS_SHOW}
+
+# The lower edge of the hair: how many points, and the heights they reach down to and rise to.
+_HEMS = {"long": (13, -3.7, -3.25), "loose": (15, -1.2, -0.92), "messy": (13, -1.12, -0.72),
+         "short": (12, -1.2, -0.85)}  # fmt: skip
+
+# Tufts: the angle from the front in degrees, the height, and the size.
+_SPIKES = {
+    "long": [],
+    "loose": [],
+    "messy": [
+        *((a, 1.3 - 0.02 * (a % 7), 0.13) for a in (15, 70, 130, 175, 235, 300)),
+        *((a, 0.98, 0.24) for a in range(0, 360, 45)),
+        *((a, 0.56, 0.26) for a in range(68, 300, 32)),
+        *((a, 0.12, 0.24) for a in range(100, 270, 32)),
+        *((a, -0.36, 0.2) for a in range(120, 250, 40)),
+    ],
+    "short": [
+        *((a, 1.1, 0.16) for a in range(30, 360, 60)),
+        *((a, 0.5, 0.18) for a in range(75, 290, 42)),
+        *((a, -0.1, 0.18) for a in range(118, 250, 41)),
+    ],
+}
+
+# Long strands: the angle from the front in degrees, and the heights they run between.
+_FALLS = {
+    "long": [(a, 0.7, -2.6 - 0.3 * (a % 4)) for a in (132, 155, 178, 201, 228)],
+    "loose": [(a, 0.9, -0.5) for a in (104, 132, 158, 186, 218, 256)],
+    "messy": [],
+    "short": [(a, 0.8, 0.1) for a in (140, 180, 220)],
+}
 
 _SIDE_LOCK = {
     "loose": [C(0.84, 0.7), (1.12, 0.3), (1.14, -0.4), (1.08, -0.9), C(0.94, -1.36), (0.96, -0.8),
@@ -625,7 +881,7 @@ _BANGS = {
         [C(-1.02, 0.75), (-1.08, 0.3), C(-1.0, -0.3), (-0.88, 0.15), C(-0.66, 0.9)],
         [C(1.02, 0.75), (1.08, 0.3), C(1.0, -0.4), (0.86, 0.15), C(0.6, 0.9)],
         [C(-0.84, 0.88), (-0.8, 0.5), C(-0.72, 0.14), (-0.44, 0.5), C(-0.2, 0.95)],
-        [C(0.0, 1.0), (0.24, 0.72), (0.5, 0.42), C(0.8, 0.1), (0.8, 0.5), C(0.8, 0.88)],
+        [C(0.0, 0.92), (0.2, 0.64), (0.48, 0.38), C(0.8, 0.1), (0.8, 0.5), C(0.8, 0.88)],
         [C(-0.36, 0.96), (-0.3, 0.45), (-0.04, -0.05), (0.2, -0.5), C(0.24, -0.98), (0.34, -0.4),
          (0.16, 0.2), C(0.12, 0.96)],
     ],

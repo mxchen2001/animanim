@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk
+from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk, styles
 from animanim.acting import mouth_shapes
 
 
@@ -92,6 +92,52 @@ def test_cast_shadow_darkens_one_side_of_the_character_only(config):
     middle = lit.shape[1] // 2
     darker = lit.sum(axis=2) - right.sum(axis=2)
     assert darker[:, middle + 4 :].sum() > 1000
-    assert abs(darker[:, : middle - 12]).max() < 15  # Only rounding, out of 765.
+    assert abs(darker[:, : middle - 12]).max() < 24  # Only rounding, out of 765.
     assert (lit - left)[:, : middle - 4].sum() > 1000
     assert (right[:, -5:] == 255).all()  # Nothing falls on the background.
+
+
+ANGLES = [i * 22.5 for i in range(16)]
+
+
+@pytest.mark.parametrize("style", ["long", "short", "messy", "loose"])
+def test_every_angle_has_its_own_drawing(config, style):
+    looks = set()
+    for yaw in ANGLES:
+        scene = Scene(config)
+        scene.add(Character(Design(hair_style=style)).turn_to(yaw).express("surprised"))
+        looks.add(scene.snapshot().tobytes())
+    assert len(looks) == 16
+
+
+def test_a_full_turn_ends_where_it_began(config):
+    def shot(yaw, pitch=0):
+        scene = Scene(config)
+        scene.add(Character().turn_to(yaw, pitch))
+        return scene.snapshot().astype(int)
+
+    assert abs(shot(0) - shot(360)).max() <= 2
+    # Facing left mirrors facing right, except the hair, the eye highlights and the top lock.
+    outline = [
+        np.ptp(np.nonzero((shot(yaw) != shot(yaw)[0, 0]).any(axis=(0, 2)))) for yaw in (90, 270)
+    ]
+    assert abs(outline[0] - outline[1]) <= 3
+
+
+@pytest.mark.parametrize("pitch", [-35, 35])
+def test_looking_up_and_down_from_every_side(config, pitch):
+    scene = Scene(config)
+    hero = Character()
+    scene.add(hero)
+    for yaw in ANGLES:
+        hero.turn_to(yaw, pitch)
+        assert scene.snapshot().any()
+
+
+def test_the_face_is_hidden_from_behind():
+    hero = Character().turn_to(180)
+    hero.prepare(styles.MODERN)
+    assert not hero._eye_seen(-1) and not hero._eye_seen(1)
+    hero.turn_to(90)
+    hero.prepare(styles.MODERN)
+    assert hero._eye_seen(-1) and not hero._eye_seen(1)

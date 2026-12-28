@@ -51,6 +51,7 @@ from .rates import (
 from .rig import Rig
 from .scene import Scene
 from .scenery import City, Cloud, Hills, Petals, Sky, Sun
+from .solid import Solid, View
 from .style import Face, Finish, Line, Palette, Shading, Style
 from .text import Subtitle, Text
 
@@ -71,6 +72,7 @@ __all__ = [
     "ORIGIN",
     "RIGHT",
     "UP",
+    "View",
     "Animation",
     "Blink",
     "Camera",
@@ -106,6 +108,7 @@ __all__ = [
     "Shake",
     "Shape",
     "Sky",
+    "Solid",
     "SpeedLines",
     "Subtitle",
     "Sun",
