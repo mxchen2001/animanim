@@ -21,6 +21,8 @@ _WIDE = 40.0  # Wide enough for any frame, camera move or zoom out.
 class Sky(Shape):
     """A gradient behind everything. ``colors`` run from the top of the frame to ``horizon``."""
 
+    scenery = True
+
     def __init__(self, colors=("#3f7fd4", "#8cc4f0", "#e8f6ff"), horizon: float = -2.5, **kwargs):
         kwargs = {"z": -100, "parallax": 0, **kwargs}
         fill = Gradient(colors, (0, FRAME_HEIGHT / 2), (0, horizon))
@@ -29,6 +31,8 @@ class Sky(Shape):
 
 class Sun(Group):
     """A disc with a soft glow."""
+
+    scenery = True
 
     def __init__(self, radius: float = 0.6, tint="#fff3cf", **kwargs):
         kwargs = {"z": -95, "parallax": 0.05, "blend": "screen", **kwargs}
@@ -45,6 +49,8 @@ class Sun(Group):
 
 class Cloud(Group):
     """A heaped summer cloud with a flat base and one tone of shade."""
+
+    scenery = True
 
     def __init__(self, width: float = 5, seed: int = 0, tint="white", shade="#b9cdec", **kwargs):
         super().__init__(**{"z": -90, "parallax": 0.15, **kwargs})
@@ -80,6 +86,8 @@ class Cloud(Group):
 class Hills(Shape):
     """A rolling ridge that fills the frame below it."""
 
+    scenery = True
+
     def __init__(self, height: float = -2, roughness: float = 0.5, seed: int = 0, fill="#6fae8a",
                  **kwargs):  # fmt: skip
         kwargs = {"z": -80, "parallax": 0.3, **kwargs}
@@ -96,6 +104,8 @@ class Hills(Shape):
 
 class City(Group):
     """A row of buildings with lit windows."""
+
+    scenery = True
 
     def __init__(self, base: float = -4.5, height: float = 3, seed: int = 0, fill="#5d6f9e",
                  windows="#ffe9a8", **kwargs):  # fmt: skip

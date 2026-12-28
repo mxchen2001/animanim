@@ -5,7 +5,7 @@ from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk
 from animanim.acting import mouth_shapes
 
 
-@pytest.mark.parametrize("style", ["long", "short"])
+@pytest.mark.parametrize("style", ["long", "short", "messy", "loose"])
 def test_every_expression_draws_differently(config, style):
     pictures = []
     for name in EXPRESSIONS:
@@ -68,3 +68,30 @@ def test_unknown_names_are_explained():
         Character().set(wink=1)
     with pytest.raises(ValueError, match="unknown hair style"):
         Design(hair_style="mohawk")
+
+
+def test_outfits(config):
+    looks = set()
+    for outfit in ("sailor", "shirt"):
+        scene = Scene(config)
+        scene.add(Character(Design(outfit=outfit)))
+        looks.add(scene.snapshot().tobytes())
+    assert len(looks) == 2
+    with pytest.raises(ValueError, match="unknown outfit"):
+        Design(outfit="armour")
+
+
+def test_cast_shadow_darkens_one_side_of_the_character_only(config):
+    def shot(cast):
+        scene = Scene(config)
+        scene.background = "white"
+        scene.add(Character().set(cast=cast))
+        return scene.snapshot()[..., :3].astype(int)
+
+    lit, right, left = shot(0), shot(0.5), shot(-0.5)
+    middle = lit.shape[1] // 2
+    darker = lit.sum(axis=2) - right.sum(axis=2)
+    assert darker[:, middle + 4 :].sum() > 1000
+    assert abs(darker[:, : middle - 12]).max() < 15  # Only rounding, out of 765.
+    assert (lit - left)[:, : middle - 4].sum() > 1000
+    assert (right[:, -5:] == 255).all()  # Nothing falls on the background.

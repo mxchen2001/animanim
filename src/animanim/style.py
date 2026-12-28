@@ -38,6 +38,8 @@ class Line:
     wobble: float = 0.0
     #: Redraw the wobble every this many frames, so the lines "boil". 0 keeps it still.
     boil: int = 0
+    #: From 0 to 1, how often outlines break, as when a pen lifts off the paper.
+    gaps: float = 0.0
     #: How many times each line is gone over. More than one looks like a pencil sketch.
     strokes: int = 1
 
@@ -55,6 +57,8 @@ class Shading:
     #: The distance between hatching lines or dots, in scene units.
     pitch: float = 0.07
     highlights: bool = True
+    #: What a cast shadow, such as ``Character.cast``, multiplies the colours under it by.
+    cast: str = "#c4a3ad"
 
     def __post_init__(self):
         if self.kind not in SHADES:
@@ -165,7 +169,13 @@ class Face:
     glint: float = 1.0
     lashes: float = 1.0
     brows: float = 1.0
+    #: Moves the brows up or down, in head units.
+    brow_level: float = 0.0
     nose: float = 1.0
+    #: Draw the nose as two nostrils instead of one stroke.
+    nostrils: bool = False
+    #: Draw blushes as pen strokes instead of a soft glow.
+    blush_lines: bool = False
     mouth: float = 1.0
 
 
@@ -179,12 +189,16 @@ class Style:
     line: Line = field(default_factory=Line)
     shading: Shading = field(default_factory=Shading)
     palette: Palette = field(default_factory=Palette)
+    #: A different palette for scenery, to set characters apart from it. ``None`` shares one.
+    scenery: Palette | None = None
     finish: Finish = field(default_factory=Finish)
     face: Face = field(default_factory=Face)
     #: How many frames each drawing is held for. A scene or an animation can override it.
     on: int = 2
 
     def __post_init__(self):
+        if isinstance(self.scenery, dict):
+            object.__setattr__(self, "scenery", _changed(Palette(), self.scenery))
         if self.on < 1 or self.line.boil < 0 or self.line.strokes < 1:
             raise ValueError("on and line.strokes must be at least 1, and line.boil at least 0")
 

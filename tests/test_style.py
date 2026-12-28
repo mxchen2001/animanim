@@ -205,3 +205,20 @@ def test_style_from_the_command_line(tmp_path, capsys):
     with pytest.raises(SystemExit):
         main([str(source), "--style", "cubism"])
     assert "unknown style 'cubism'" in capsys.readouterr().err
+
+
+def test_scenery_can_have_its_own_palette(config):
+    style = Style().but(scenery={"ramp": ("#000000", "#ff0000")})
+    assert style.scenery == Palette(ramp=("#000000", "#ff0000"))
+    assert Style.from_dict(style.to_dict()) == style
+    disc = Rect(4, 4, fill="#80c0ff", stroke=None)
+    sky = picture(config, style, Sky(), disc)
+    assert sky[2, 2, 1] < 10 and sky[2, 2, 0] > 20  # The sky is red.
+    np.testing.assert_allclose(sky[45, 80, :3], (0x80, 0xC0, 0xFF), atol=2)
+
+
+def test_gaps_break_outlines(config):
+    disc = Circle(3, fill=None, stroke="black", stroke_width=0.1)
+    whole = picture(config, Style(), disc)
+    broken = picture(config, Style().but(line={"gaps": 1}), disc)
+    assert broken[..., 0].astype(int).sum() > whole[..., 0].astype(int).sum()

@@ -50,6 +50,9 @@ class Cel:
     ``tracked`` names the attributes that ``.animate`` interpolates. A subclass adds its own.
     """
 
+    #: Whether the style's palette for scenery applies to this cel and the cels below it.
+    scenery = False
+
     tracked: tuple[str, ...] = ("pos", "rotation", "scaling", "skew", "opacity", "blur")
 
     def __init__(
@@ -78,6 +81,9 @@ class Cel:
         self.blend = blend
         #: An art style for this cel and the cels below it, instead of the scene's.
         self.style = None if style is None else find_style(style)
+        #: Flatten this cel before it meets what is behind it, so that a ``"cast"`` shadow inside
+        #: it darkens only this cel.
+        self.isolated = False
         self.updaters: list[Updater] = []
         self.attach(*children)
 
@@ -290,10 +296,12 @@ class Cel:
         if self.opacity <= 0:
             return
         brush = brush.using(self.style)
+        if self.scenery:
+            brush = brush.for_scenery()
         self.prepare(brush.style)
         canvas.save()
         canvas.concat(skia_matrix(self.matrix()))
-        if self.opacity < 1 or self.blur > 0 or self.blend != "normal":
+        if self.isolated or self.opacity < 1 or self.blur > 0 or self.blend != "normal":
             paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[self.blend])
             if self.blur > 0:
                 paint.setImageFilter(skia.ImageFilters.Blur(self.blur, self.blur))
@@ -325,7 +333,8 @@ class Shape(Cel):
     paint the shadow as a child and it can never spill over the edge.
 
     ``role`` tells the art style what the shape is for: a plain ``"color"``, a ``"shade"``, a
-    ``"light"``, or ``"ink"`` for a filled area that belongs to the line work, such as eyelashes.
+    ``"light"``, ``"ink"`` for a filled area that belongs to the line work, such as eyelashes, or
+    ``"cast"`` for a shadow that darkens everything drawn before it in an ``isolated`` cel.
     ``inked`` does the same for the line. ``True`` is an outline, ``"scenery"`` is an outline that
     shows only in styles that ink their backgrounds, and ``False`` is part of the design, such as a
     stripe on a collar.
@@ -346,8 +355,8 @@ class Shape(Cel):
         inked: bool | str = True,
         **kwargs,
     ):
-        if role not in ("color", "shade", "light", "ink"):
-            raise ValueError(f"unknown role {role!r}, use 'color', 'shade', 'light' or 'ink'")
+        if role not in ("color", "shade", "light", "ink", "cast"):
+            raise ValueError(f"unknown role {role!r}, use color, shade, light, ink or cast")
         if inked not in (True, False, "scenery"):
             raise ValueError(f"unknown value {inked!r} for inked, use True, False or 'scenery'")
         if taper not in (None, "start", "end", "both"):

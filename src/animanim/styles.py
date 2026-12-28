@@ -67,6 +67,40 @@ CHIBI = Style(
     on=3,
 )  # fmt: skip
 
+#: Grounded film drama: thin broken lines, flat colour, realistic faces with small eyes, and
+#: characters that stand out from dark, muted scenery. The three variants after it are lighting
+#: set-ups for single shots, or for single characters within a shot.
+CINEMATIC = Style(
+    line=Line(width=0.6, color="#17121c", gaps=0.45),
+    shading=Shading("cel", highlights=False, cast="#c49aa8"),
+    palette=Palette(saturation=0.86, contrast=0.98),
+    scenery=Palette(saturation=0.5, contrast=0.8, brightness=-0.24, tint="#1b2f3a",
+                    tint_amount=0.38),
+    finish=Finish(texture=0.12, grain=0.16, bloom=0.2, vignette=0.4),
+    face=Face(head=0.86, chin=1.17, jaw=1.04, eye_width=0.84, eye_height=0.4, eye_level=0.0,
+              iris=1.0, glint=0, lashes=0.5, brows=0.42, brow_level=0.02, nostrils=True,
+              blush_lines=True, mouth=0.86),
+)  # fmt: skip
+
+#: Everything in shades of red, for supporting figures behind a character in full colour.
+CINEMATIC_RED = CINEMATIC.but(
+    palette={"ramp": ("#0a151f", "#610e17", "#e81d28", "#fc4350")},
+    scenery={"ramp": ("#0a151f", "#0a151f", "#12303c", "#1d4450")},
+)
+
+#: Dark figures against a bright blue distance.
+CINEMATIC_BLUE = CINEMATIC.but(
+    palette={"brightness": -0.12, "tint": "#1e63a2", "tint_amount": 0.18},
+    scenery={"ramp": ("#111c20", "#1e63a2", "#5ca5ce", "#e4f1f2")},
+)
+
+#: Washed-out reflected light, with figures and scenery close to the same white.
+CINEMATIC_PALE = CINEMATIC.but(
+    palette={"contrast": 0.86, "brightness": 0.13, "tint": "#b7c7df", "tint_amount": 0.14},
+    scenery={"ramp": ("#384150", "#6f92a9", "#b7c7df", "#f1f1f6")},
+    finish={"vignette": 0, "bloom": 0.35},
+)
+
 STYLES: dict[str, Style] = {
     "modern": MODERN,
     "retro": RETRO,
@@ -75,4 +109,8 @@ STYLES: dict[str, Style] = {
     "sketch": SKETCH,
     "poster": POSTER,
     "chibi": CHIBI,
+    "cinematic": CINEMATIC,
+    "cinematic-red": CINEMATIC_RED,
+    "cinematic-blue": CINEMATIC_BLUE,
+    "cinematic-pale": CINEMATIC_PALE,
 }

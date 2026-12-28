@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .cel import Group, Shape
+from .cel import Cel, Group, Shape
 from .color import Gradient, color, mix_color
 from .geometry import Corner, Path
 from .rig import Rig
@@ -31,14 +31,20 @@ class Design:
     top: str = "#f7f7fb"
     collar: str = "#34406e"
     scarf: str = "#e0475a"
-    hair_style: str = "long"  # "long" or "short"
+    hair_style: str = "long"  # "long", "short", "messy" or "loose"
+    outfit: str = "sailor"  # "sailor" or "shirt", with the scarf colour used for its tie
+    ahoge: bool = True  # the lock that stands up on top of the head
     line: str = "#3a2436"
     #: Proportions for this character, instead of the ones in the art style.
     face: Face | None = None
 
     def __post_init__(self):
-        if self.hair_style not in ("long", "short"):
-            raise ValueError(f"unknown hair style {self.hair_style!r}, use 'long' or 'short'")
+        if self.hair_style not in _BANGS:
+            raise ValueError(
+                f"unknown hair style {self.hair_style!r}, use one of {', '.join(_BANGS)}"
+            )
+        if self.outfit not in ("sailor", "shirt"):
+            raise ValueError(f"unknown outfit {self.outfit!r}, use 'sailor' or 'shirt'")
 
     def but(self, **changes) -> Design:
         """The same design with some changes."""
@@ -84,6 +90,7 @@ class Character(Rig):
         "talk": 0,  # how open the mouth is while speaking, on top of the expression
         "talk_width": 0,  # makes the speaking mouth narrower or wider
         "hair_sway": 0,  # the tips of the hair blown to the left or right
+        "cast": 0,  # -1 to 1, a shadow falling across the figure from the left or right
         "breath": 0,  # 1 at the top of a breath
         "idle_blink": 0,  # used by ``idle``, so it does not disturb ``blink``
     }
@@ -158,6 +165,19 @@ class Character(Rig):
         self._pose_back_hair()
         self._pose_body()
         self._pose_head()
+        for part in (self.back_hair, self.body, self.head):
+            part.isolated = self.cast != 0
+            if self.cast:
+                part.attach(self._cast_shadow())
+
+    def _cast_shadow(self) -> Shape:
+        """One large shadow, whose edge follows the planes of the face."""
+        side = 1 if self.cast > 0 else -1
+        edge = 1.75 - 3.5 * min(abs(self.cast), 1)
+        points = [C(edge + 0.3, 2.2), (edge + 0.12, 0.9), (edge - 0.06, 0.2), (edge + 0.1, -0.3),
+                  C(edge - 0.1, -0.62), (edge + 0.12, -0.95), (edge + 0.3, -1.6), C(edge, -6),
+                  C(9, -6), C(9, 2.2)]  # fmt: skip
+        return Shape(Path.smooth(_side(points, side), closed=True), fill="black", role="cast", z=99)
 
     def _on_head(self, points, depth: float = 1.0) -> list:
         """Turn points drawn facing forwards by the head's angles, keeping corners sharp."""
@@ -208,8 +228,9 @@ class Character(Rig):
     def _pose_body(self):
         d, ink = self.design, 0.035
         shade = mix_color(d.top, "#8a86c4", 0.35)
+        low = -2.05 if d.outfit == "shirt" else -2.35
         neck = Shape(
-            Path.smooth([C(-0.3, -0.8), (-0.29, -1.35), C(-0.62, -1.75), C(0, -2.35),
+            Path.smooth([C(-0.3, -0.8), (-0.29, -1.35), C(-0.62, -1.75), C(0, low),
                          C(0.62, -1.75), (0.29, -1.35), C(0.3, -0.8)], closed=True),
             Shape(
                 Path.smooth([C(-0.6, -0.8), C(-0.5, -1.38), (self.turn * 0.2, -1.62),
@@ -239,11 +260,12 @@ class Character(Rig):
         flank = [C(1.1, -2.5), (0.86, -2.95), (0.72, -3.6), (0.76, -4.4), C(0.7, -5.3),
                  C(1.3, -5.3)]  # fmt: skip
         under_bow = [C(-0.5, -3.0), (-0.42, -3.3), (0, -3.42), (0.42, -3.3), C(0.5, -3.0)]
+        bow_shadow = Shape(Path.smooth(under_bow, closed=True), fill=shade, role="shade")
         self.body.attach(
             Shape(
                 Path.smooth(torso, closed=True),
                 Shape(Path.smooth(flank, closed=True), fill=shade, role="shade"),
-                Shape(Path.smooth(under_bow, closed=True), fill=shade, role="shade"),
+                *([] if d.outfit == "shirt" else [bow_shadow]),
                 fill=d.top,
                 clip=True,
             ),
@@ -252,7 +274,35 @@ class Character(Rig):
         for side in (-1, 1):  # The line starts at the armpit, so the shoulder stays smooth.
             seam = [(1.1, -2.5), (1.05, -2.95), (0.93, -3.7), (0.98, -4.5), (1.06, -5.4)]
             self.body.attach(self._ink(_side(seam, side), ink * 1.2, "start"))
-        # Sailor collar, with a stripe, and a scarf tied at the front.
+        if d.outfit == "shirt":
+            self._pose_shirt(ink)
+        else:
+            self._pose_sailor(ink)
+
+    def _pose_shirt(self, ink: float):
+        """A collared shirt with a narrow tie, and a few folds."""
+        d = self.design
+        shade = mix_color(d.top, "#8a86c4", 0.35)
+        blade = [C(-0.08, -2.2), C(0.08, -2.2), C(0.2, -4.4), C(0, -4.66), C(-0.2, -4.4)]
+        knot = [C(-0.14, -1.94), C(0.14, -1.94), C(0.08, -2.24), C(-0.08, -2.24)]
+        shadow = [C(-0.02, -2.2), C(0.2, -2.3), C(0.32, -4.4), C(0.1, -4.7)]
+        line = {"stroke": self.line, "stroke_width": ink}
+        self.body.attach(
+            Shape(Path.smooth(shadow, closed=True), fill=shade, role="shade"),
+            Shape(Path.smooth(blade, closed=True), fill=d.scarf, **line),
+            Shape(Path.smooth(knot, closed=True), fill=d.scarf, **line),
+        )
+        for side in (-1, 1):
+            flap = [C(0.3, -1.36), (0.46, -1.42), C(0.64, -1.62), C(0.6, -2.34), C(0.02, -1.98)]
+            self.body.attach(Shape(Path.smooth(_side(flap, side), closed=True), fill=d.top, **line))
+            for fold in ([(1.0, -2.62), (0.82, -2.72), (0.7, -2.9)], [(0.98, -2.9), (0.84, -3.06)],
+                         [(1.66, -3.5), (1.5, -3.56), (1.38, -3.7)]):  # fmt: skip
+                self.body.attach(self._ink(_side(fold, side), ink * 0.9, "end"))
+        self.body.attach(self._ink([(0.34, -2.6), (0.36, -3.6), (0.34, -5.3)], ink * 0.8))
+
+    def _pose_sailor(self, ink: float):
+        """A sailor collar with a stripe, and a scarf tied at the front."""
+        d = self.design
         for side in (-1, 1):
             collar = [C(0.36, -1.5), (0.72, -1.7), C(1.12, -1.98), (1.0, -2.3), C(0.88, -2.52),
                       (0.45, -2.62), C(0, -2.95), C(0.34, -2.1)]  # fmt: skip
@@ -315,18 +365,9 @@ class Character(Rig):
                       for p in lock for x, y in [p]]  # fmt: skip
             face.attach(Shape(Path.smooth(fallen, closed=True), fill=self.skin_shade, role="shade"))
         for side in (-1, 1):
-            cheek = Path.smooth(
-                on(_circle(0.58 * side, self._lower(-0.58), 0.2, 0.09)), closed=True
-            )
-            blush = Shape(cheek, fill="#ff7d8c").set_blur(0.05)
-            face.attach(blush.set_opacity(np.clip(self.blush, 0, 1) * 0.6))
+            face.attach(self._blush(side).set_opacity(np.clip(self.blush, 0, 1) * 0.6))
         head.attach(face)
-        size = self.face.nose
-        nose = [(x * size, self._lower(-0.53) + y * size)
-                for x, y in [(0.0, 0.03), (0.03, -0.015), (0.012, -0.04)]]  # fmt: skip
-        head.attach(
-            self._ink(on(nose, 1.12), 0.028 * min(size, 1), stroke=mix_color(self.line, "red", 0.3))
-        )
+        self._pose_nose()
         self._pose_mouth()
         eyes = Group()
         head.attach(eyes)
@@ -334,6 +375,32 @@ class Character(Rig):
         for side in (-1, 1):  # Lashes and brows show through the fringe, as is usual in anime.
             self._pose_eye(eyes, side)
             self._pose_brow(side)
+
+    def _blush(self, side: int) -> Cel:
+        on, y = self._on_head, self._lower(-0.58)
+        if not self.face.blush_lines:
+            cheek = Path.smooth(on(_circle(0.58 * side, y, 0.2, 0.09)), closed=True)
+            return Shape(cheek, fill="#ff7d8c").set_blur(0.05)
+        ticks = Group()
+        for i in range(5):
+            x = (0.42 + 0.065 * i) * side
+            tick = self._ink(
+                on([(x + 0.02, y + 0.07), (x - 0.02, y - 0.05)]), 0.024, stroke="#ee5f6e"
+            )
+            tick.inked = False
+            ticks.attach(tick)
+        return ticks
+
+    def _pose_nose(self):
+        size, y = self.face.nose, self._lower(-0.53)
+        ink = mix_color(self.line, "red", 0.3)
+        if self.face.nostrils:
+            marks = [[(side * 0.04, -0.02), (side * 0.085, 0.012)] for side in (-1, 1)]
+        else:
+            marks = [[(0.0, 0.03), (0.03, -0.015), (0.012, -0.04)]]
+        for mark in marks:
+            points = self._on_head([(x * size, y + dy * size) for x, dy in mark], 1.12)
+            self.head.attach(self._ink(points, 0.028 * min(size, 1), stroke=ink))
 
     def _pose_eye(self, eyes: Group, side: int):
         on, face = self._on_head, self.face
@@ -361,12 +428,12 @@ class Character(Rig):
             ring = [C(*upper[0]), *upper[1:-1], C(*upper[-1]), *reversed(lower[1:-1])]
             white = Shape(Path.smooth(ring, closed=True), fill="#fffdfb", clip=True)
             self._pose_iris(white, side, cx, cy)
-            shadow = [(x, y - 0.075) for x, y in upper]
+            shadow = [(x, y - 0.075 * face.eye_height) for x, y in upper]
             cast = [C(*p) for p in reversed([(x, y + 0.2) for x, y in upper])]
             white.attach(Shape(Path.smooth([C(*shadow[0]), *shadow[1:-1], C(*shadow[-1]), *cast],
                                            closed=True), fill="#5a4a7a59"))  # fmt: skip
             eyes.attach(white, self._ink(lower[1:], 0.026))
-            crease = [(x, y + 0.13) for x, y in upper[1:]]
+            crease = [(x, y + 0.04 + 0.09 * face.eye_height) for x, y in upper[1:]]
             eyes.attach(self._ink(crease, 0.02, stroke=mix_color(self.line, self.skin, 0.3)))
         # The upper lash is the heaviest line in the face, and flicks out at the corner.
         x, y = upper[-1]
@@ -419,7 +486,7 @@ class Character(Rig):
         slope = self.brow_angle * 0.12
         points = [(0.22, 0.24 - slope), (0.46, 0.32 - slope * 0.1), (0.72, 0.24 + slope * 0.7)]
         spread = self.face.eye_spacing
-        lift += self.face.eye_level + 0.3 * (self.face.eye_height - 1)
+        lift += self.face.eye_level + self.face.brow_level + 0.3 * (self.face.eye_height - 1)
         points = [(x * spread * side, y + lift) for x, y in points]
         ink = mix_color(self.hair_shade, self.line, 0.75)
         self.head.attach(self._ink(self._on_head(points), 0.055 * self.face.brows, stroke=ink))
@@ -491,6 +558,8 @@ class Character(Rig):
             self.head.attach(Shape(band, fill=self.hair_light, role="light"))
         for strand in _STRANDS[style]:
             self.head.attach(self._ink(self._blow(on(strand, 0.5), 0.6), 0.024))
+        if not self.design.ahoge:
+            return
         ahoge = [C(-0.02, 1.36), (0.02, 1.66), C(0.36 + self.hair_sway * 0.12, 1.74),
                  (0.14, 1.6), C(0.1, 1.36)]  # fmt: skip
         self.head.attach(
@@ -517,6 +586,11 @@ def _circle(x: float, y: float, rx: float, ry: float, count: int = 8) -> list:
 # Hair, drawn facing forwards. Half outlines run from the top to the bottom.
 
 _CROWN = {
+    "loose": [(0, 1.42), (0.62, 1.3), (1.04, 0.86), (1.16, 0.3), C(1.1, -0.1), (0.94, 0.3),
+              (0.7, 0.72), (0, 0.8)],
+    "messy": [(0, 1.44), C(0.16, 1.62), (0.34, 1.46), C(0.66, 1.42), (0.8, 1.2), C(1.2, 1.06),
+              (1.02, 0.84), C(1.36, 0.56), (1.12, 0.46), C(1.36, 0.12), (1.1, 0.16),
+              C(1.22, -0.24), (0.98, 0.2), (0.7, 0.72), (0, 0.8)],
     "long": [(0, 1.46), (0.62, 1.3), (1.06, 0.82), (1.17, 0.25), C(1.1, -0.1), (0.98, 0.3),
              (0.7, 0.72), (0, 0.8)],
     "short": [(0, 1.46), C(0.3, 1.5), (0.62, 1.32), C(0.96, 1.24), (1.08, 0.86), C(1.3, 0.62),
@@ -524,6 +598,10 @@ _CROWN = {
 }  # fmt: skip
 
 _BACK_HAIR = {
+    "loose": [(0, 1.38), (0.8, 1.12), (1.12, 0.4), (1.12, -0.4), C(1.16, -1.1), (0.96, -0.86),
+              C(0.84, -1.24), (0.4, -1.0), (0, -1.05)],
+    "messy": [(0, 1.35), (0.8, 1.1), (1.08, 0.4), (1.06, -0.3), C(1.2, -0.72), (1.0, -0.6),
+              C(1.0, -1.0), (0.82, -0.84), C(0.74, -1.2), (0.4, -1.0), (0, -1.05)],
     "long": [(0, 1.4), (0.8, 1.15), (1.18, 0.4), (1.24, -0.6), (1.34, -1.7), (1.5, -2.7),
              C(1.66, -3.5), (1.3, -3.2), C(1.12, -3.75), (0.9, -3.3), C(0.55, -3.7), (0.3, -3.3),
              (0, -3.4)],
@@ -532,6 +610,10 @@ _BACK_HAIR = {
 }  # fmt: skip
 
 _SIDE_LOCK = {
+    "loose": [C(0.84, 0.7), (1.12, 0.3), (1.14, -0.4), (1.08, -0.9), C(0.94, -1.36), (0.96, -0.8),
+              C(0.86, -1.02), (0.9, -0.4), (0.84, 0.1)],
+    "messy": [C(0.84, 0.7), (1.1, 0.3), (1.08, -0.05), C(1.02, -0.5), (0.95, -0.2),
+              C(0.88, -0.36), (0.86, 0.1)],
     "long": [C(0.86, 0.7), (1.12, 0.3), (1.14, -0.5), (1.1, -1.2), C(1.0, -1.9), (0.92, -1.3),
              (0.9, -0.5), (0.86, 0.1)],
     "short": [C(0.86, 0.7), (1.14, 0.3), (1.12, -0.15), C(0.96, -0.72), (0.93, -0.3),
@@ -539,6 +621,24 @@ _SIDE_LOCK = {
 }  # fmt: skip
 
 _BANGS = {
+    "loose": [
+        [C(-1.02, 0.75), (-1.08, 0.3), C(-1.0, -0.3), (-0.88, 0.15), C(-0.66, 0.9)],
+        [C(1.02, 0.75), (1.08, 0.3), C(1.0, -0.4), (0.86, 0.15), C(0.6, 0.9)],
+        [C(-0.84, 0.88), (-0.8, 0.5), C(-0.72, 0.14), (-0.44, 0.5), C(-0.2, 0.95)],
+        [C(0.0, 1.0), (0.24, 0.72), (0.5, 0.42), C(0.8, 0.1), (0.8, 0.5), C(0.8, 0.88)],
+        [C(-0.36, 0.96), (-0.3, 0.45), (-0.04, -0.05), (0.2, -0.5), C(0.24, -0.98), (0.34, -0.4),
+         (0.16, 0.2), C(0.12, 0.96)],
+    ],
+    "messy": [
+        [C(-1.0, 0.8), (-1.06, 0.4), C(-1.0, -0.08), (-0.86, 0.25), C(-0.72, 0.85)],
+        [C(1.0, 0.8), (1.06, 0.4), C(1.02, -0.06), (0.88, 0.28), C(0.72, 0.85)],
+        [C(-0.9, 0.85), (-0.88, 0.45), C(-0.74, 0.06), (-0.62, 0.4), C(-0.5, 0.9)],
+        [C(0.9, 0.85), (0.86, 0.45), C(0.8, 0.02), (0.62, 0.36), C(0.5, 0.9)],
+        [C(-0.7, 0.9), (-0.62, 0.5), C(-0.5, 0.0), (-0.36, 0.36), C(-0.26, 0.95)],
+        [C(0.72, 0.9), (0.6, 0.5), C(0.44, 0.08), (0.38, 0.45), C(0.3, 0.95)],
+        [C(-0.46, 0.95), (-0.32, 0.5), C(-0.14, -0.04), (-0.08, 0.36), C(0.02, 0.98)],
+        [C(-0.12, 0.98), (0.02, 0.5), C(0.2, 0.02), (0.24, 0.4), C(0.36, 0.95)],
+    ],
     "long": [
         [C(-1.02, 0.75), (-1.06, 0.3), C(-0.88, 0.01), (-0.74, 0.25), C(-0.5, 0.85)],
         [C(1.02, 0.75), (1.06, 0.3), C(0.88, 0.01), (0.74, 0.25), C(0.5, 0.85)],
@@ -558,6 +658,12 @@ _BANGS = {
 }  # fmt: skip
 
 _STRANDS = {
+    "loose": [[(-0.02, 1.38), (-0.14, 1.1), (-0.2, 0.8)], [(0.5, 1.2), (0.76, 0.9), (0.9, 0.5)]],
+    "messy": [
+        [(0.02, 1.36), (0.14, 1.26), (0.3, 1.24)],
+        [(-0.04, 1.34), (-0.2, 1.24)],
+        [(0.6, 0.98), (0.76, 0.78), (0.84, 0.54)],
+    ],
     "long": [[(0.05, 1.4), (0.4, 1.2), (0.62, 0.86)], [(-0.05, 1.4), (-0.5, 1.15), (-0.74, 0.8)]],
     "short": [[(0.05, 1.4), (0.36, 1.2), (0.55, 0.9)], [(-0.05, 1.4), (-0.4, 1.2), (-0.6, 0.86)]],
 }

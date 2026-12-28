@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 
 import numpy as np
 import skia
@@ -24,6 +25,13 @@ class Brush:
         if style is None or style is self.style:
             return self
         return Brush(style, self.config, self.frame)
+
+    def for_scenery(self) -> Brush:
+        """This brush with the colours that the style gives to scenery."""
+        scenery = self.style.scenery
+        if scenery is None or scenery == self.style.palette:
+            return self
+        return self.using(replace(self.style, palette=scenery))
 
     def bend(self, path: Path, stroke: int = 0) -> Path:
         """Move an outline as an unsteady hand would.
@@ -53,6 +61,9 @@ class Brush:
         else:
             paint = fill_paint(self.style.palette.paint(fill))
         shading = self.style.shading
+        if role == "cast":
+            paint = fill_paint(color(shading.cast))
+            paint.setBlendMode(skia.BlendMode.kModulate)
         if role in ("shade", "light"):
             paint.setAlphaf(paint.getAlphaf() * min(max(shading.strength, 0), 1))
             if shading.kind == "soft":
@@ -124,6 +135,12 @@ class Brush:
                 paint.setStrokeWidth(width)
                 paint.setStrokeCap(skia.Paint.kRound_Cap)
                 paint.setStrokeJoin(skia.Paint.kRound_Join)
+                if line.gaps > 0 and shape.inked:
+                    # Uneven lengths, so the breaks do not read as a dashed line.
+                    gap = 0.14 * min(line.gaps, 1)
+                    lengths = [3.1, gap, 0.3, gap * 0.6, 2.2, gap * 0.8, 3.7, gap * 1.2]
+                    paint.setStrokeCap(skia.Paint.kButt_Cap)
+                    paint.setPathEffect(skia.DashPathEffect.Make(lengths, 0.4 * stroke))
                 if drawn < 1:
                     paint.setPathEffect(skia.TrimPathEffect.Make(0, drawn))
                 canvas.drawPath(path.to_skia(), paint)
