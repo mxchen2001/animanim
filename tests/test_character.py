@@ -239,3 +239,12 @@ def test_no_lock_crosses_the_back_of_the_head(style):
     for _, _, points, _ in hero._drawn_locks():
         low, high = _box(points)
         assert high - low < 1
+
+
+@pytest.mark.parametrize("yaw", [0, 60, 90, 135, 180])
+def test_messy_hair_keeps_a_ragged_outline_from_every_side(yaw):
+    hero = Character(Design(hair_style="messy")).turn_to(yaw)
+    hero.prepare(styles.CINEMATIC)
+    smooth = _box(hero.cap.outline(hero.view))
+    left, _, right, _ = hero._hair_edge.bounds()
+    assert left < smooth[0] - 0.05 and right > smooth[1] + 0.05
