@@ -234,6 +234,7 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
 
     def pose(self, style):
         self.face, self.detail = self.design.face or style.face, style.detail
+        self.fine_shine = style.shading.fine_shine
         self.nose_shape = self.design.nose_shape or ("dots" if self.face.nostrils else "line")
         self.skin_shade = mix_color(self.design.skin, "#e58f94", 0.42)
         if style.shading.skin:

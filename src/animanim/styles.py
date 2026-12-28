@@ -68,6 +68,17 @@ CHIBI = Style(
     on=3,
 )  # fmt: skip
 
+#: An animated feature: thin dark lines, slightly soft shadows, fine shine on hair and a glow
+#: around lights. Goes well with a :class:`~animanim.town.Town`.
+THEATRICAL = Style(
+    line=Line(width=0.5, color="#1d1830", pressure=0.35, match_fill=0.15),
+    shading=Shading("soft", strength=0.95, softness=0.012, fine_shine=True),
+    palette=Palette(saturation=0.92, contrast=1.03),
+    finish=Finish(bloom=0.5, vignette=0.22, texture=0.06),
+    face=Face(chin=0.97, eye_height=1.1, eye_width=1.02, lashes=0.85, glint=1.15, nose=0.7,
+              mouth=0.95, brows=0.8),
+)  # fmt: skip
+
 #: Grounded film drama: thin broken lines, flat colour, realistic faces with small eyes, and
 #: characters that stand out from dark, muted scenery. The three variants after it are lighting
 #: set-ups for single shots, or for single characters within a shot.
@@ -114,6 +125,7 @@ STYLES: dict[str, Style] = {
     "sketch": SKETCH,
     "poster": POSTER,
     "chibi": CHIBI,
+    "theatrical": THEATRICAL,
     "cinematic": CINEMATIC,
     "cinematic-red": CINEMATIC_RED,
     "cinematic-blue": CINEMATIC_BLUE,

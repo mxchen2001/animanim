@@ -64,10 +64,12 @@ from .rates import (
 )
 from .rig import Rig
 from .scene import Scene
-from .scenery import City, Cloud, Hills, Petals, Railing, Sky, Sun
+from .scenery import City, Cloud, Hills, Petals, Sky, Sun
 from .solid import Solid, View
+from .space import Box, Space
 from .style import Face, Finish, Line, Palette, Shading, Style
 from .text import Subtitle, Text
+from .town import EveningClouds, Railing, Town
 
 __version__ = "0.1.0"
 
@@ -101,6 +103,7 @@ __all__ = [
     "View",
     "Animation",
     "Blink",
+    "Box",
     "Camera",
     "Cel",
     "Change",
@@ -114,6 +117,7 @@ __all__ = [
     "Design",
     "Draw",
     "Ellipse",
+    "EveningClouds",
     "FadeIn",
     "FadeOut",
     "Flash",
@@ -137,12 +141,14 @@ __all__ = [
     "Shape",
     "Sky",
     "Solid",
+    "Space",
     "SpeedLines",
     "Subtitle",
     "Sun",
     "Talk",
     "Text",
     "Together",
+    "Town",
     "Wait",
     "anticipate",
     "bounce",

@@ -358,6 +358,11 @@ class SculptedParts:
             t = np.linspace(0, 1, 9)
             y = 0.9 + (low - 0.9) * t
             half = wide / 2 * (1 - t**2.2) * (0.8 + 0.5 * t)
+            if style.blunt:  # The last point is the middle of a straight cut.
+                t[-2], t[-1] = 1.0, 1.0
+                y = 0.9 + (low - 0.9) * t
+                half = wide / 2 * np.append(0.84 + 0.26 * t[:-1] - 0.16 * t[:-1] ** 6, 0)
+                y[-1] -= 0.012
             middle = root + (tip - root) * t**1.4
             down, up = (self._on_forehead(middle + s * half, y, size) for s in (-1, 1))
             front = self.view.project(*_forehead(middle[-4], y[-4], size))[2]
@@ -365,6 +370,10 @@ class SculptedParts:
                 continue
             for edge in (down, up):
                 edge[:, 0] += sway * t**2
+            if style.blunt:  # No two locks are cut at quite the same angle.
+                slant = 0.05 * (_chance(int(100 + root)) - 0.5)
+                down[-2, 1] += slant
+                up[-2, 1] -= slant
             out.append(self._over_irises(np.concatenate([down, up[-2::-1]])))
         return out
 
@@ -393,7 +402,8 @@ class SculptedParts:
         """Lay the locks over the hair, the middle ones last."""
         for p in sorted(locks, key=lambda p: -abs(p[len(p) // 2, 0])):
             tip = len(p) // 2
-            corners = [Corner(*q) if i in (0, tip, len(p) - 1) else tuple(q)
+            sharp = {0, tip, len(p) - 1} | ({tip - 1, tip + 1} if self.fringe.blunt else set())
+            corners = [Corner(*q) if i in sharp else tuple(q)
                        for i, q in enumerate(p)]  # fmt: skip
             path = Path.smooth(corners, closed=True)
             self._marks["hair"].append(path)
@@ -409,7 +419,10 @@ class SculptedParts:
             shape.attach(Shape(Path.smooth(side, closed=True), fill=tone, role="shade"))
             self.head.attach(shape)
             for edge, start in ((p[: tip + 1], 2), (p[tip:][::-1], 4)):
-                line = Path.smooth(edge[start:])
+                line = edge[start:]
+                if self.fringe.blunt:
+                    line = [*line[:-2], Corner(*line[-2]), line[-1]]
+                line = Path.smooth(line)
                 self.head.attach(Shape(line, stroke=self.line, stroke_width=0.036, taper="lock"))
 
     def _fringe_labels(self, hair) -> list[int]:
@@ -489,7 +502,8 @@ class SculptedParts:
         self._attach_strokes(shape, sheet, strand, hair, "near")
         self.head.attach(shape, self._hair_lines(sheet, strand, edge))
         self._draw_fringe(self._locks, _flat(sheet, dark, 90))
-        shine = Shape(self._shine(), fill=self.hair_light, role="light")
+        shine = self._fine_shine() if self.fine_shine else self._shine()
+        shine = Shape(shine, fill=self.hair_light, role="light")
         self.head.attach(Shape(path, shine, clip=True))
         if self.design.ahoge and not any(piece["mesh"].tufts.any() for piece in hair):
             self._pose_ahoge(0.06)
@@ -527,6 +541,27 @@ class SculptedParts:
                     points.append(Corner(*on(start + step * (k + 0.1), 0.1)))
             bands.append(Path.smooth(points, closed=True).curves[0])
         return Path(bands, [True] * len(bands))
+
+    def _fine_shine(self) -> Path:
+        """The light on the crown as many thin strokes, one for each strand it falls on."""
+        x0, y0, _ = self.view.project(0.0, 0.72, -0.05)
+        half, strokes = 1.1 * self.face.width, []
+        for k, a in enumerate(np.linspace(-66, 62, 44)):
+            fade = np.cos(np.radians(a * 1.15))
+            chance = _chance(7 * k + 3)
+            if chance < 0.3 or abs(np.sin(a * 0.11 + 1)) < 0.25:  # The band has gaps in it.
+                continue
+            a = np.radians(a + 2 * chance)
+            top = 0.05 * _chance(3 * k + 1)
+            drop = np.linspace(top, top + (0.1 + 0.24 * chance) * (0.5 + 0.5 * fade), 5)
+            x = x0 + half * np.sin(a) * (1 + 0.25 * drop)
+            y = y0 + 0.36 * np.cos(a) - 0.06 - drop
+            wide = (0.008 + 0.014 * _chance(5 * k)) * np.array([0, 0.8, 1, 0.6, 0])
+            points = [Corner(x[0], y[0]), *zip(x[1:4] + wide[1:4], y[1:4], strict=True),
+                      Corner(x[4], y[4]),
+                      *zip((x - wide)[3:0:-1], y[3:0:-1], strict=True)]  # fmt: skip
+            strokes.append(Path.smooth(points, closed=True).curves[0])
+        return Path(strokes, [True] * len(strokes))
 
     # The face
 

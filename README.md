@@ -91,8 +91,8 @@ class Duel(Scene):
 $ animanim duel.py Duel --style watercolor
 ```
 
-The presets are `modern` (the default), `retro`, `manga`, `watercolor`, `sketch`, `poster`, `chibi`
-and `cinematic`. A style is plain data in eight parts:
+The presets are `modern` (the default), `retro`, `manga`, `watercolor`, `sketch`, `poster`,
+`chibi`, `theatrical` and `cinematic`. A style is plain data in eight parts:
 
 | Part | Controls |
 | --- | --- |
@@ -290,7 +290,25 @@ hero.lit(Light("#ffd9a0", angle=165, ambient="#f0a08c"))  # A low sun on the lef
 ```
 
 Any other cel takes the same light as `cel.light = Light(...)`. `City(light=..., haze=...)`,
-`Cloud(rim=..., light=165)` and `Railing(light=...)` catch it too.
+`Cloud(rim=..., light=165)` and `Town(light=..., sun=-1)` catch it too.
+
+`Town` is a city in three dimensions, seen from a roof. Its buildings are boxes at real distances,
+drawn in perspective, so when the camera slides or pushes in, near roofs pass in front of far ones
+and walls turn into view. `Railing` and `EveningClouds` go with it:
+
+```python
+self.add(
+    Sky(("#34406e", "#7d6a94", "#e79c86", "#ffd08a")),
+    EveningClouds(sun=(-4.7, -0.1)).drift(),
+    Town(seed=5, towers=((5.7, 0.05, 78, 20),)),  # A building by hand: where its roof is on the
+    Railing(),  # screen, and its distance and width in metres.
+)
+```
+
+![The same rooftop before and after the camera moves](docs/town.png)
+
+Both are kinds of `Space`, which draws any `Box` you give it. The depth guide below knows how far
+away each box is.
 
 ## Finishing a shot with an AI model
 

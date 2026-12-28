@@ -66,6 +66,15 @@ class GuideBrush(Brush):
         self.level = float(np.clip(0.1 + 0.8 * (cel.z + 100) / 200, 0, 1))
         return self
 
+    @property
+    def key(self) -> tuple:
+        return (self.style, self.kind, self.level)
+
+    def at(self, parallax: float) -> GuideBrush:
+        # The sky is at 0.1 and the main plane at 0.5.
+        self.level = float(np.clip(0.1 + 0.4 * parallax**0.5, 0, 1))
+        return self
+
     def draw_fill(self, canvas, outline, fill, role: str) -> None:
         if self.kind == "flat":
             self._pen.draw_fill(canvas, outline, fill, role)
@@ -135,6 +144,7 @@ class GuideVideo:
         for cel in sorted(scene.cels, key=lambda c: c.z):
             canvas.save()
             canvas.concat(skia_matrix(scene.camera.view(cel.parallax)))
+            cel.follow(scene.camera)
             cel.render(canvas, brush.near(cel))
             canvas.restore()
         self._surface.flushAndSubmit()

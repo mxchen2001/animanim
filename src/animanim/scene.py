@@ -188,6 +188,7 @@ class Scene:
         for cel in cels:
             canvas.save()
             canvas.concat(skia_matrix(self.camera.view(cel.parallax)))
+            cel.follow(self.camera)
             cel.render(canvas, brush)
             canvas.restore()
 

@@ -54,6 +54,8 @@ class HairStyle:
     #: The pointed locks that its fringe ends in, each as the angles of its root and tip from the
     #: front, the height it reaches down to, and its width in degrees. Empty keeps the mesh's own.
     points: tuple = ()
+    #: Cut those locks straight across instead of to a point.
+    blunt: bool = False
 
     def but(self, **changes) -> HairStyle:
         """The same style with some changes."""
@@ -871,6 +873,11 @@ _MESHES = {
 _CLIPS = {"long": (47, 48), "loose": (41, 42, 43), "bob": (41, 42, 43), "fluffy": (53, 65)}
 
 _FRINGES = {
+    "straight": (
+        (-45, -57, -0.2, 17), (47, 59, -0.24, 17), (-33, -42, 0.05, 19), (37, 45, 0.02, 17),
+        (-20, -26, 0.13, 17), (25, 31, 0.1, 15), (-10, -13, 0.03, 10), (13, 17, 0.12, 17),
+        (0, 0, 0.08, 15), (6, 6, -0.02, 6),
+    ),
     "long": (
         (-44, -60, -0.1, 24), (46, 62, -0.16, 24), (-30, -40, 0.12, 27), (33, 45, 0.08, 25),
         (-17, -26, 0.2, 23), (21, 29, 0.17, 25), (-6, -10, 0.02, 24), (9, 9, -0.06, 20),
@@ -921,11 +928,12 @@ def _styles() -> dict[str, HairStyle]:
         "bob": drawn["loose"], "ponytail": drawn["tied"], "buns": drawn["tied"],
         "fluffy": drawn["loose"], "cat": drawn["loose"].but(points=()),
     }  # fmt: skip
+    straight = drawn["long"].but(points=_FRINGES["straight"], blunt=True)
     more = {
         name: style.but(mesh=_MESHES.get(name, name), without=_CLIPS.get(name, ()))
         for name, style in more.items()
     }
-    return {"none": HairStyle()} | drawn | more
+    return {"none": HairStyle()} | drawn | more | {"straight": straight}
 
 
 #: The built-in hair styles, by name.

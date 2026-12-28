@@ -8,10 +8,12 @@ from animanim import (
     Cloud,
     Config,
     Design,
+    EveningClouds,
     Light,
     Railing,
     Rect,
     Scene,
+    Town,
     styles,
 )
 from animanim.locks import ACROSS, STEPS, locks
@@ -102,12 +104,16 @@ def test_scenery_catches_a_low_sun():
     grey = {"fill": "#5d6f9e"}
     assert yellow(City(seed=2, windows="#5d6f9e", light="#ffff00", **grey)).any()
     assert not yellow(City(seed=2, windows="#5d6f9e", **grey)).any()
-    rail = Railing(light="#ffff00", top=0).scale(6)
-    assert yellow(rail).any() and not yellow(Railing(top=0).scale(6)).any()
     rim = yellow(Cloud(8, seed=1, rim="#ffff00", light=180, parallax=1, z=0))
     assert rim.any() and np.flatnonzero(rim.any(axis=0)).mean() < 120
 
 
 def test_scenery_is_the_same_every_time():
-    for make in (lambda: City(seed=4), lambda: Cloud(seed=4), Railing):
+    for make in (
+        lambda: City(seed=4),
+        lambda: Cloud(seed=4),
+        Railing,
+        lambda: Town(seed=4),
+        EveningClouds,
+    ):
         assert (picture(make()) == picture(make())).all()

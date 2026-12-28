@@ -7,7 +7,7 @@ import random
 
 import numpy as np
 
-from .cel import Cel, Circle, Group, Light, Rect, Shape
+from .cel import Cel, Group, Light, Shape
 from .color import Gradient, color, mix_color
 from .config import FRAME_HEIGHT
 from .geometry import Corner, Path
@@ -227,38 +227,6 @@ class City(Group):
         self.attach(joined(unlit, fill=mix_color(fill, dark, 0.75)), joined(panes, fill=windows))
         if lit:
             self.attach(joined(lit, fill=light, role="light"))
-
-
-class Railing(Group):
-    """A fence along the edge of a roof or a balcony, with posts, bars and a handrail.
-
-    ``light`` colours the edges that catch a low sun.
-    """
-
-    scenery = True
-
-    def __init__(self, top: float = -1.5, fill="#3a3558", light=None, gap: float = 0.9, **kwargs):
-        super().__init__(**{"z": -40, "parallax": 0.75, **kwargs})
-        edge = {**_EDGE, "stroke_width": 0.02}
-        dark, pale = mix_color(fill, "#0d0b20", 0.45), light or mix_color(fill, "white", 0.3)
-        rng, count = random.Random(3), int(13 / gap)
-        for i in range(-count * 2, count * 2 + 1):
-            post = i % 4 == 0
-            wide, x = (0.13 if post else 0.06), i * gap / 2
-            self.attach(Rect(wide, 6, fill=fill, **edge).place(x, top - 3))
-            self.attach(Rect(wide * 0.4, 6, fill=dark, role="shade").place(x + wide * 0.3, top - 3))
-            self.attach(Rect(0.014, 6, fill=pale, role="light").place(x - wide * 0.42, top - 3))
-            if post:  # A foot plate with bolts, just under the handrail.
-                self.attach(Rect(0.24, 0.1, fill=fill, **edge).place(x, top - 0.14))
-                for side in (-0.08, 0.08):
-                    self.attach(Circle(0.018, fill=dark, stroke=None).place(x + side, top - 0.14))
-        self.attach(Rect(_WIDE, 0.18, fill=fill, **edge).place(0, top))
-        self.attach(Rect(_WIDE, 0.07, fill=dark, role="shade").place(0, top - 0.055))
-        self.attach(Rect(_WIDE, 0.028, fill=pale, role="light").place(0, top + 0.07))
-        for _ in range(46):  # Chips in the paint.
-            x, long = rng.uniform(-13, 13), rng.uniform(0.02, 0.09)
-            chip = Path.ellipse(long, 0.016, (x, top + rng.uniform(-0.02, 0.05)))
-            self.attach(Shape(chip, fill=dark))
 
 
 class Petals(Cel):

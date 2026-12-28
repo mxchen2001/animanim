@@ -57,6 +57,8 @@ class Shading:
     #: The distance between hatching lines or dots, in scene units.
     pitch: float = 0.07
     highlights: bool = True
+    #: Draw the shine on hair as many thin strokes instead of one bold band.
+    fine_shine: bool = False
     #: What a cast shadow, such as ``Character.cast``, multiplies the colours under it by.
     cast: str = "#c4a3ad"
     #: What the shadows on skin multiply its colour by. By default they are a warm pink.

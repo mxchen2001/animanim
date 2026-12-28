@@ -57,6 +57,16 @@ class Brush:
         """How a cel that asks for this blend mode is laid over the others."""
         return mode
 
+    @property
+    def key(self) -> tuple:
+        """What a recording made with this brush depends on."""
+        return (self.style,)
+
+    def at(self, parallax: float) -> Brush:
+        """This brush for something in a :class:`~animanim.space.Space`, by how much it follows
+        the camera. Only the depth guide draws it differently."""
+        return self
+
     # Pictures
 
     def draw_image(self, canvas: skia.Canvas, graded, target: skia.Rect) -> None:

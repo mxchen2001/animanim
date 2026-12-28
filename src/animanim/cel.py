@@ -307,6 +307,9 @@ class Cel:
 
     # Drawing
 
+    def follow(self, camera) -> None:
+        """Take in where the camera is. A scene calls this on its cels before it draws them."""
+
     def prepare(self, style: Style) -> None:
         """Rebuild anything derived from other attributes. Called before measuring or drawing."""
 
@@ -478,13 +481,20 @@ class Curve(Shape):
 
 
 class Image(Cel):
-    """A picture file, such as a painted background, centred on this cel's origin."""
+    """A picture, such as a painted background, centred on this cel's origin.
 
-    def __init__(self, file: str | FilePath, height: float = FRAME_HEIGHT, **kwargs):
+    It comes from a file, or from an array of RGBA pixels.
+    """
+
+    def __init__(self, file: str | FilePath | np.ndarray, height: float = FRAME_HEIGHT, **kwargs):
         super().__init__(**kwargs)
-        if not FilePath(file).is_file():
+        if isinstance(file, np.ndarray):
+            pixels = np.ascontiguousarray(file, dtype=np.uint8)
+            self.image = skia.Image.fromarray(pixels, colorType=skia.kRGBA_8888_ColorType)
+        elif not FilePath(file).is_file():
             raise FileNotFoundError(f"no such image: {file}")
-        self.image = skia.Image.open(str(file))
+        else:
+            self.image = skia.Image.open(str(file))
         self._graded: dict = {}
         self.height = height
 
