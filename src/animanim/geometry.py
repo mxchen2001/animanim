@@ -204,6 +204,7 @@ TAPERS = {
     "both": lambda s: np.clip(np.sin(np.pi * s), 0, 1) ** 0.7,
     "start": lambda s: s**0.7,
     "end": lambda s: np.clip(1 - s, 0, 1) ** 0.7,
+    "tips": lambda s: np.clip(np.minimum(s, 1 - s) * 9, 0.12, 1) ** 0.6,
 }
 
 

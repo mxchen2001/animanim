@@ -114,8 +114,8 @@ def test_subtitles_stay_readable_in_any_style(config):
 
 
 def test_face_proportions_come_from_the_design_first():
-    hero = Character(style="chibi")
-    normal = Character(Design(face=Face()), style="chibi")
+    hero = Character(Design(hair_style="short"), style="chibi")
+    normal = Character(Design(hair_style="short", face=Face()), style="chibi")
     assert np.ptp([hero.bounds()[1], normal.bounds()[1]]) < 0.01
     assert hero.bounds()[3] > normal.bounds()[3] + 0.5
 

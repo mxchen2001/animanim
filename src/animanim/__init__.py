@@ -38,7 +38,18 @@ from .config import FRAME_HEIGHT, Config
 from .effects import Flash, FocusLines, Shake, SpeedLines
 from .geometry import Corner, Path
 from .hair import HAIR, HairStyle
-from .parts import BROWS, EARS, EYES, MOUTHS, NOSES, BrowShape, EarShape, EyeShape, MouthShape
+from .parts import (
+    BROWS,
+    EARS,
+    EYES,
+    HEADS,
+    MOUTHS,
+    NOSES,
+    BrowShape,
+    EarShape,
+    EyeShape,
+    MouthShape,
+)
 from .rates import (
     anticipate,
     bounce,
@@ -64,6 +75,7 @@ __all__ = [
     "EARS",
     "EYES",
     "HAIR",
+    "HEADS",
     "MOUTHS",
     "NOSES",
     "BrowShape",

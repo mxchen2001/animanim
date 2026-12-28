@@ -42,10 +42,13 @@ class BodyParts:
                 if to := open_top.get(-y):
                     moved = x + (math.copysign(to[0], x) - x) * t, y + (to[1] - y) * t
                     collar[i] = C(*moved) if isinstance(collar[i], C) else moved
-        throat = [Path.smooth(cut_ends(tube_outline(self._neck(), view)), closed=True)]
+        neck = self._neck()
+        if self.sculpted:  # It reaches up into the skull.
+            neck = [(neck[0][0] + 0.3, *neck[0][1:]), *neck]
+        throat = [Path.smooth(cut_ends(tube_outline(neck, view)), closed=True)]
         if bust.seen(collar, view) > 0.2:
             throat.append(Path.smooth(bust.wrap(collar, view), closed=True))
-        chin = self.skull.wrap([(0, self._lower(-1.1))], self.view)[0][0] + self._slide("head")[0]
+        chin = self.skull.wrap([(0, self._lower(-1.1))], self.view)[0][0] + self._ahead
         chin *= self.face.head
         up = self.face.neck_length
         under = [C(-0.9, -0.5), C(chin - 0.55, -1.32 + up), (chin, -1.62 + up * 1.2),

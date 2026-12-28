@@ -1,6 +1,6 @@
 """The parts of a head, and how they combine.
 
-animanim examples/parts.py Parts -s     hair, fringes, eyes, brows, ears and mouths
+animanim examples/parts.py Parts -s     hair, eyes, brows, heads, ears, mouths and fringes
 animanim examples/parts.py Bald -s      a head without hair at 16 angles
 animanim examples/parts.py Swap         one head that changes its parts as it turns
 """
@@ -11,12 +11,12 @@ BASE = Design(hair="#6a5aa0", eyes="#4a86c5", skin="#f6d3c4", hair_style="none",
               outfit="shirt", scarf="#8c2f39", top="#ece8ee")  # fmt: skip
 
 ROWS = [
-    [{"hair_style": name} for name in ("none", "long", "loose", "short", "messy", "tied")]
-    + [{"hair_style": "tied", "fringe": "short"}],
+    [{"hair_style": name} for name in ("long", "loose", "short", "messy", "tied", "buns", "cat")],
     [{"eye_shape": name} for name in EYES],
     [{"brow_shape": name} for name in BROWS],
-    [{"ear_shape": name} for name in ("small", "pointed", "none")]
-    + [{"mouth_shape": name} for name in ("small", "wide", "full")]
+    [{"head": "sharp"}, {"head": "drawn"}]
+    + [{"ear_shape": name} for name in ("pointed", "none")]
+    + [{"mouth_shape": "full"}, {"hair_style": "tied", "fringe": "short"}]
     + [{"hair_style": "long", "fringe": "none", "eye_shape": "upturned", "ear_shape": "pointed"}],
 ]
 
@@ -71,9 +71,9 @@ class Swap(Scene):
         self.add(hero)
         looks = (
             {"hair_style": "none"},
-            {"hair_style": "short", "eye_shape": "almond"},
+            {"hair_style": "short", "eye_shape": "almond", "head": "sharp"},
             {"hair_style": "tied", "eye_shape": "droopy", "brow_shape": "straight"},
-            {"hair_style": "messy", "eye_shape": "narrow", "brow_shape": "thick"},
+            {"hair_style": "buns", "eye_shape": "wide", "brow_shape": "thick", "head": "soft"},
             {"hair_style": "long", "eye_shape": "upturned", "ear_shape": "pointed"},
         )
         for i, look in enumerate(looks):

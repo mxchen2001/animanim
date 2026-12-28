@@ -25,9 +25,14 @@ from pathlib import Path
 import numpy as np
 import skia
 
-from animanim import Character, Config, Scene, styles
+from animanim import Character, Config, Design, Scene, styles
 
 FLAT = {"texture": 0, "grain": 0, "bloom": 0, "vignette": 0}
+
+
+def as_drawn(design: Design) -> Design:
+    """The design with the drawn head. These tools measure the curves that it is made of."""
+    return design.but(head="drawn")
 
 
 def measure(hero: Character, yaw: float, jaw: float | None = None) -> dict:
@@ -127,7 +132,7 @@ def main():
     args = parser.parse_args()
 
     path, _, name = args.character.rpartition(":")
-    design = runpy.run_path(path)[name]
+    design = as_drawn(runpy.run_path(path)[name])
     if args.hair:
         design = design.but(hair_style=args.hair)
     style = getattr(styles, args.style.upper().replace("-", "_")).but(finish=FLAT)

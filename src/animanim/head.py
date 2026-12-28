@@ -417,7 +417,7 @@ class HeadParts:
 
     def _pose_iris(self, white: Shape, side: int, cx: float, cy: float, wide: float):
         on = partial(self._on_eye, side)
-        face, eyes = self.face, self.design.eyes
+        face = self.face
         size = self.iris_size * face.iris * self.design.iris * self.eye_shape.iris
         aside = self._aside(side)
         x = cx * side - 0.01 * side + self.gaze_x * 0.09
@@ -426,6 +426,12 @@ class HeadParts:
         # From the side it touches the front of the eyeball, and stays whole.
         front = (cx - 0.185 * wide + w + 0.013) * side
         x += (front + abs(self.gaze_x) * 0.03 * side - x) * aside
+
+        self._paint_iris(white, side, on, x, y, w, h)
+
+    def _paint_iris(self, white: Shape, side: int, on, x, y, w: float, h: float):
+        """Draw an iris of ``w`` by ``h`` at a point that ``on`` lays on the eye."""
+        face, eyes = self.face, self.design.eyes
 
         def oval(dx, dy, rx, ry, **kwargs):
             ring = on(circle_points(x + dx, y + dy, rx, ry))
@@ -437,7 +443,7 @@ class HeadParts:
         glow = mix_color(eyes, "#f4ffff", 0.55)
         shine = Gradient([dark, eyes, glow], (gx, gy + h * 0.8), (gx, gy - h), stops=[0, 0.5, 1])
         if face.flat_iris:  # Round whatever the shape of the eye, so the lids cut across it.
-            h = max(h, 0.155 * size)
+            h = max(h, 0.94 * w)
             ring = mix_color(eyes, "#120a28", 0.8)
             upper = mix_color(eyes, "#1a1838", 0.45)
             disc = oval(0, 0, w, h, fill=eyes, stroke=ring, stroke_width=0.022, clip=True)

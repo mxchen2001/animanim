@@ -48,6 +48,9 @@ class HairStyle:
     bangs: tuple = ()  # locks drawn on the front view
     side_lock: tuple = ()
     streaks: tuple = ()  # dark streaks on the side locks
+    # The sculpted hair
+    mesh: str = ""  # a file in ``meshes``, which sculpted heads wear instead of all the above
+    without: tuple = ()  # strands of it to leave out
 
     def but(self, **changes) -> HairStyle:
         """The same style with some changes."""
@@ -596,15 +599,22 @@ class HairParts:
             placed = self._in_space(wisp)
             wisp = [C(*p) if i in (0, 2, 4) else p for i, p in enumerate(placed)]
             self.head.attach(Shape(Path.smooth(wisp, closed=True), fill=self.hair, z=-1, **ink))
-        if not self.design.ahoge:
-            return
+        if self.design.ahoge:
+            self._pose_ahoge()
+
+    def _pose_ahoge(self, up: float = 0.0):
+        """The lock that stands up on top of the head."""
         tuft = [C(-0.02, 1.36), (0.02, 1.66), C(0.36, 1.74), (0.14, 1.6), C(0.1, 1.36)]
         # It curls forwards as well as sideways, so it shows from every angle.
-        placed = self._in_space([(x, y, x * 0.6) for x, y in tuft])
+        # It is never seen from its edge, where it would be a stray line.
+        wide = self.view.cos + 0.6 * self.view.sin
+        wide = math.copysign(max(abs(wide), 0.5), wide)
+        placed = [(x * wide, self._in_space([(x, y + up, x * 0.6)])[0][1]) for x, y in tuft]
         tuft = [C(x, y) if isinstance(p, C) else (x, y)
                 for p, (x, y) in zip(tuft, placed, strict=True)]  # fmt: skip
         tuft[2] = C(tuft[2][0] + self.hair_sway * 0.12, tuft[2][1])
-        self.head.attach(Shape(Path.smooth(tuft, closed=True), fill=self.hair, z=-1, **ink))
+        tuft = Path.smooth(tuft, closed=True)
+        self.head.attach(Shape(tuft, fill=self.hair, stroke=self.line, stroke_width=0.038, z=-1))
 
 
 #: Up to this angle, the lower hair of a messy head comes out from behind the ear.
@@ -849,6 +859,15 @@ _STRANDS = {
 }
 
 
+#: The sculpted hair of each style.
+_MESHES = {
+    "long": "long", "short": "short", "messy": "messy", "loose": "bob", "tied": "ponytail",
+    "cat": "fluffy",
+}  # fmt: skip
+#: Hair clips in the models, which look like stray locks in the colour of the hair.
+_CLIPS = {"long": (47, 48), "loose": (41, 42, 43), "bob": (41, 42, 43), "fluffy": (53, 65)}
+
+
 def _styles() -> dict[str, HairStyle]:
     traits = {
         "long": {},
@@ -857,7 +876,7 @@ def _styles() -> dict[str, HairStyle]:
         "loose": {},
         "tied": {"cap": _TIED, "bun": True, "behind_ears": True},
     }
-    return {"none": HairStyle()} | {
+    drawn = {
         name: HairStyle(
             shell=_SHELL.get(name, _SHELL["bob"]),
             opening=_OPENING[name],
@@ -871,10 +890,22 @@ def _styles() -> dict[str, HairStyle]:
             bangs=tuple(_BANGS.get(name, ())),
             side_lock=tuple(_SIDE_LOCK.get(name, ())),
             streaks=tuple(_STREAKS.get(name, ())),
+            mesh=_MESHES[name],
+            without=_CLIPS.get(name, ()),
             **changes,
         )
         for name, changes in traits.items()
     }
+    # A drawn head wears the nearest style that has been drawn.
+    more = {
+        "bob": drawn["loose"], "ponytail": drawn["tied"], "buns": drawn["tied"],
+        "fluffy": drawn["loose"], "cat": drawn["loose"],
+    }  # fmt: skip
+    more = {
+        name: style.but(mesh=_MESHES.get(name, name), without=_CLIPS.get(name, ()))
+        for name, style in more.items()
+    }
+    return {"none": HairStyle()} | drawn | more
 
 
 #: The built-in hair styles, by name.

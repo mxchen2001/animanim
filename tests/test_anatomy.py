@@ -24,7 +24,7 @@ def test_the_check_finds_a_misplaced_nose():
 
 
 def test_the_iris_is_at_the_front_of_an_eye_seen_from_the_side():
-    hero = Character().turn_to(90)
+    hero = Character(Design(head="drawn")).turn_to(90)
     hero.prepare(styles.CINEMATIC)
     back, front = check_anatomy.measure(hero, 90)["near"]
     assert sum(x for x, _ in hero._marks["iris"][-1]) / len(
@@ -34,10 +34,11 @@ def test_the_iris_is_at_the_front_of_an_eye_seen_from_the_side():
 
 @pytest.mark.parametrize("hair", ["long", "short", "messy", "loose", "tied"])
 @pytest.mark.parametrize("name", ["modern", "retro", "chibi", "cinematic"])
-def test_nothing_cuts_into_the_eyes(hair, name):
+@pytest.mark.parametrize("head", ["soft", "drawn"])
+def test_nothing_cuts_into_the_eyes(hair, name, head):
     clipped = {}
     for yaw in (-90, -76, -58, -40, -20, 0, 28, 50, 64, 84):
-        hero = Character(Design(hair_style=hair)).turn_to(yaw)
+        hero = Character(Design(head=head, hair_style=hair)).turn_to(yaw)
         hero.prepare(styles.STYLES[name])
         if found := check_anatomy.clipped_eyes(hero):
             clipped[yaw] = found

@@ -83,6 +83,8 @@ class EarShape(Part):
                      (0.42, 0.84), (0.3, 0.8), (0.4, 0.58))  # fmt: skip
     fold: tuple = ((0.26, 0.26), (0.5, 0.12), (0.76, 0.2), (0.84, 0.42))
     size: float = 1.0
+    #: How far a sculpted ear is drawn out into a point.
+    reach: float = 0.0
 
 
 EYES = {
@@ -110,6 +112,9 @@ BROWS = {
     "none": BrowShape(weight=0),
 }
 
+#: The heads: two sculpted ones, with a soft or a sharp face, and one that is drawn from curves.
+HEADS = ("soft", "sharp", "drawn")
+
 #: The kinds of nose: one small stroke, two nostrils with a bridge at half turn, or nothing. From
 #: the side, the edge of the face draws the nose.
 NOSES = ("line", "dots", "none")
@@ -130,6 +135,7 @@ EARS = {
         hollow=((0.3, 0.36), (0.6, 0.18), (0.94, -0.06), (0.8, 0.42), (0.56, 0.7), (0.42, 0.84),
                 (0.3, 0.8), (0.4, 0.58)),
         fold=((0.26, 0.26), (0.56, 0.06), (0.9, -0.14)),
+        reach=1.0,
     ),
     "none": EarShape(rim=()),
 }  # fmt: skip

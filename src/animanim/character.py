@@ -1,7 +1,8 @@
 """A ready-made anime character, drawn from the waist up and posed by numbers.
 
-The head, hair and body are rounded solids. The outline comes from the solid, and every feature is
-drawn once, from the front, then laid on the surface. So the same drawing works from any angle.
+The head and hair are sculpted meshes, which are turned, lit and traced into cels. The body is made
+of rounded solids: its outline comes from the solid, and the clothes are drawn once, from the front,
+then laid on the surface. A head can be drawn in that second way too. All of it works at any angle.
 """
 
 from __future__ import annotations
@@ -19,8 +20,21 @@ from .drawing import moved_by, to_side, width_of
 from .geometry import Corner, Path
 from .hair import HAIR, HairParts, HairStyle
 from .head import HeadParts
-from .parts import BROWS, EARS, EYES, MOUTHS, NOSES, BrowShape, EarShape, EyeShape, MouthShape, pick
+from .parts import (
+    BROWS,
+    EARS,
+    EYES,
+    HEADS,
+    MOUTHS,
+    NOSES,
+    BrowShape,
+    EarShape,
+    EyeShape,
+    MouthShape,
+    pick,
+)  # fmt: skip
 from .rig import Rig
+from .sculpted import SculptedParts
 from .solid import View
 from .style import Face
 
@@ -41,7 +55,10 @@ class Design:
     top: str = "#f7f7fb"
     collar: str = "#34406e"
     scarf: str = "#e0475a"
-    #: "long", "short", "messy", "loose", "tied" or "none".
+    #: "soft" or "sharp" are sculpted in 3D. "drawn" is made of curves.
+    head: str = "soft"
+    #: "long", "short", "messy", "loose", "bob", "tied", "ponytail", "buns", "fluffy", "cat" or
+    #: "none".
     hair_style: str | HairStyle = "long"
     #: The hair around the face, from another hair style. ``None`` keeps the one it comes with, and
     #: "none" leaves the forehead bare.
@@ -80,6 +97,7 @@ class Design:
 
 #: Where the names in a design are looked up.
 _TABLES = {
+    "head": HEADS,
     "hair_style": HAIR, "fringe": HAIR, "eye_shape": EYES, "brow_shape": BROWS,
     "nose_shape": NOSES, "mouth_shape": MOUTHS, "ear_shape": EARS,
 }  # fmt: skip
@@ -105,7 +123,7 @@ FACE = {
 }  # fmt: skip
 
 
-class Character(HeadParts, HairParts, BodyParts, Rig):
+class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
     """An anime character. Animate it with ``express``, ``look``, ``set`` and any cel method::
 
         self.play(hero.animate.express("happy").look(0.5, 0))
@@ -147,7 +165,8 @@ class Character(HeadParts, HairParts, BodyParts, Rig):
         self.hair_shade = mix_color(d.hair, "#1c1440", 0.38)
         self.hair_light = mix_color(d.hair, "#ffffff", 0.42)
         for name, table in _TABLES.items():
-            setattr(self, name, pick(name, getattr(d, name), table))
+            if name != "head":
+                setattr(self, name, pick(name, getattr(d, name), table))
         self.fringe = self.fringe or self.hair_style
         self._posed = None
 
@@ -219,14 +238,17 @@ class Character(HeadParts, HairParts, BodyParts, Rig):
             part.detach(*part.children)
         self.back_hair.rotation = self.head.rotation = self.tilt
         self.body.pos = np.array([0, self.breath * 0.025])
-        ahead = self._slide("head")[0] * self.face.head
+        ahead = self._ahead * self.face.head
         self.head.pos = np.array([ahead, self.breath * 0.035 + self.face.neck_length])
         self.back_hair.pos = self.head.pos.copy()
         self._under_hair, self._near_hair = None, Group()
-        if self.hair_style.shell:
+        if self.sculpted:
+            self._pose_sculpted()
+        elif self.hair_style.shell:
             self._pose_hair_shell()
         self._pose_body()
-        self._pose_head()
+        if not self.sculpted:
+            self._pose_head()
         for part in (self.back_hair, self.body, self.head):
             part.isolated = self.cast != 0
             if self.cast:
@@ -243,12 +265,22 @@ class Character(HeadParts, HairParts, BodyParts, Rig):
             Path.smooth(to_side(points, side), closed=True), fill="black", role="cast", z=99
         )
 
+    @property
+    def sculpted(self) -> bool:
+        """Whether the head is a mesh, and not made of curves."""
+        return self.design.head != "drawn"
+
+    @property
+    def _ahead(self) -> float:
+        """How far the head is moved sideways on the neck at this angle."""
+        return 0.0 if self.sculpted else self._slide("head")[0]
+
     def _build_solids(self):
         yaw = math.radians(self.yaw)
         self.view = View(yaw + self.turn * 0.5, math.radians(self.pitch) + self.nod * 0.36)
         self.stance = View(yaw)
         self._build_skull()
-        if self.hair_style.shell:
+        if self.hair_style.shell and not self.sculpted:
             self._build_hair()
 
     def _in_space(self, points) -> list:

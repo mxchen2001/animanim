@@ -19,7 +19,7 @@ import skia
 from .brush import Brush
 from .color import paint_value
 from .config import FRAME_HEIGHT
-from .geometry import Path
+from .geometry import TAPERS, Path
 from .style import Style, find_style
 
 ORIGIN = np.array([0.0, 0.0])
@@ -328,9 +328,9 @@ class Group(Cel):
 class Shape(Cel):
     """An outline with a fill and an ink line.
 
-    ``taper`` thins the line like a pen stroke at ``"start"``, ``"end"`` or ``"both"``. With
-    ``clip=True`` the children only show inside the outline, which is how cel shading works:
-    paint the shadow as a child and it can never spill over the edge.
+    ``taper`` thins the line like a pen stroke at ``"start"``, ``"end"`` or ``"both"``, or only at
+    its very ``"tips"``. With ``clip=True`` the children only show inside the outline, which is
+    how cel shading works: paint the shadow as a child and it can never spill over the edge.
 
     ``role`` tells the art style what the shape is for: a plain ``"color"``, a ``"shade"``, a
     ``"light"``, ``"ink"`` for a filled area that belongs to the line work, such as eyelashes, or
@@ -359,8 +359,8 @@ class Shape(Cel):
             raise ValueError(f"unknown role {role!r}, use color, shade, light, ink or cast")
         if inked not in (True, False, "scenery"):
             raise ValueError(f"unknown value {inked!r} for inked, use True, False or 'scenery'")
-        if taper not in (None, "start", "end", "both"):
-            raise ValueError(f"unknown taper {taper!r}, use 'start', 'end' or 'both'")
+        if taper not in (None, *TAPERS):
+            raise ValueError(f"unknown taper {taper!r}, use one of {', '.join(TAPERS)}")
         super().__init__(*children, **kwargs)
         self.path = path
         self.fill = paint_value(fill)

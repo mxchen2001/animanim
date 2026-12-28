@@ -176,17 +176,30 @@ hero.turn_to(45)
 self.play(hero.animate(run_time=1.5).turn_to(180, pitch=10))
 ```
 
-The head, hair and body are `Solid` shapes, each given by three curves: half of the front view, and
-the front and back edges of the side view. The outline is worked out from the solid, and the eyes,
-mouth, fringe and clothes are drawn once from the front and laid on its surface. Every expression,
-art style and design therefore works at every angle, and turns are smooth.
+The head works the way 3D characters are drawn in anime games and concerts. It is a sculpted mesh
+that is turned, posed and lit, and then traced into flat shapes and ink lines, so every art style can
+draw it:
 
-The finished frame matters more than the solid, so the drawing cheats the way an illustrator does.
-The tables `_CHEATS` and `_SLIDES` in [character.py](src/animanim/character.py) say how, angle by
-angle: the whole head shifts, the eyes, nose, mouth and ears slide away from where a real head would
-have them, and the nose sharpens in profile. Eyes and ears are flat drawings with a width for each
-angle, in `_EYES` and `_EAR`, so the far eye never runs over the edge of the face. The locks of hair
-in `_LOCKS` are laid around the head and cut where they pass out of sight.
+- The face is lit as if it were a smooth egg, so shadows fall in a few large, clean shapes.
+- The hair casts its shadow on the face by being moved a little along the light.
+- Lines are drawn where one surface ends in front of another.
+- Irises, brows, the nose and a closed mouth are drawn on the face, so that they stay crisp.
+- Hair in front of an eye is moved out of the way, and brows show through the fringe.
+
+The mesh code is in [sculpt.py](src/animanim/sculpt.py) and the drawing in
+[sculpted.py](src/animanim/sculpted.py). A new pose takes about half a second to draw. Frames in
+which the head does not move cost nothing extra.
+
+The body is made of `Solid` shapes, each given by three curves: half of the front view, and the front
+and back edges of the side view. `Design(head="drawn")` draws the head like that as well. That head
+is quicker, and it cheats the way an illustrator does: the tables `_CHEATS` and `_SLIDES` in
+[head.py](src/animanim/head.py) shift its features angle by angle.
+
+The two heads and seven hairstyles come from the sample characters of the
+[VRoid Project](https://vroid.com/en), which it released under CC0. [pack_heads.py](tools/pack_heads.py)
+turns the models into the files in `src/animanim/meshes`.
+
+The tools below measure the drawn head.
 
 To match a reference, [compare_face.py](tools/compare_face.py) measures the drawing against
 landmarks read off a picture, prints the differences in percent of the head, and lays one over the
@@ -238,11 +251,12 @@ and natural proportions with `face={"build": 1}`.
 
 The head is built from separate parts, and any combination works:
 
-![Hair, fringes, eyes, brows, ears and mouths on the same head](docs/parts.png)
+![Hair, eyes, brows, heads, ears, mouths and fringes](docs/parts.png)
 
 | Field | Built-in shapes |
 | --- | --- |
-| `hair_style` | `long`, `short`, `messy`, `loose`, `tied`, `none` |
+| `head` | `soft`, `sharp`, or `drawn` for the one made of curves |
+| `hair_style` | `long`, `short`, `messy`, `loose` (also `bob`), `tied` (also `ponytail`), `buns`, `fluffy`, `cat`, `none` |
 | `fringe` | the fringe of any hair style, or `none`. Left out, the hair keeps its own |
 | `eye_shape` | `round`, `wide`, `almond`, `narrow`, `upturned`, `droopy`, `sleepy` |
 | `brow_shape` | `soft`, `straight`, `arched`, `angled`, `thick`, `short`, `none` |

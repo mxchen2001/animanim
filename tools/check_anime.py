@@ -26,7 +26,7 @@ import numpy as np
 import skia
 
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_face import FLAT, measure
+from compare_face import FLAT, as_drawn, measure
 
 from animanim import Character, Config, Scene, styles
 
@@ -194,7 +194,7 @@ def landmarks(hero: Character, yaw: float) -> dict:
 
 
 def drawn(design, style, angles=ANGLES) -> dict[int, dict[str, float]]:
-    table = {}
+    table, design = {}, as_drawn(design)
     for yaw in angles:
         hero = Character(design).turn_to(yaw)
         hero.prepare(style)
@@ -287,6 +287,7 @@ def draw(faces, model: Path | None, output: Path, cell: int = 400):
     canvas.clear(skia.ColorWHITE)
     smooth = skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear)
     for row, (design, style) in enumerate(faces):
+        design = as_drawn(design)
         for i, yaw in enumerate(ANGLES):
             hero = Character(design).turn_to(yaw)
             hero.prepare(style)

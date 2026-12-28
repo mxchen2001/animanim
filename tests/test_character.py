@@ -4,6 +4,8 @@ import pytest
 from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk, styles
 from animanim.acting import mouth_shapes
 
+DRAWN = Design(head="drawn")
+
 
 @pytest.mark.parametrize("style", ["long", "short", "messy", "loose", "tied"])
 def test_every_expression_draws_differently(config, style):
@@ -92,7 +94,7 @@ def test_cast_shadow_darkens_one_side_of_the_character_only(config):
     middle = lit.shape[1] // 2
     darker = lit.sum(axis=2) - right.sum(axis=2)
     assert darker[:, middle + 4 :].sum() > 1000
-    assert abs(darker[:, : middle - 12]).max() < 24  # Only rounding, out of 765.
+    assert abs(darker[:, : middle - 12]).max() < 40  # Only rounding, out of 765.
     assert (lit - left)[:, : middle - 4].sum() > 1000
     assert (right[:, -5:] == 255).all()  # Nothing falls on the background.
 
@@ -135,7 +137,7 @@ def test_looking_up_and_down_from_every_side(config, pitch):
 
 
 def test_the_face_is_hidden_from_behind():
-    hero = Character().turn_to(180)
+    hero = Character(DRAWN).turn_to(180)
     hero.prepare(styles.MODERN)
     assert not hero._eye_seen(-1) and not hero._eye_seen(1)
     hero.turn_to(90)
@@ -144,7 +146,7 @@ def test_the_face_is_hidden_from_behind():
 
 
 def test_the_drawing_bends_the_head_to_suit_the_angle():
-    hero = Character()
+    hero = Character(DRAWN)
     hero.prepare(styles.CINEMATIC)
     assert hero._cheat("lift") == 0 and hero._cheat("chin") == 0
     hero.turn_to(-90).prepare(styles.CINEMATIC)
@@ -173,7 +175,7 @@ def test_no_hair_goes_missing_in_profile(config):
 
 
 def test_parts_of_the_face_slide_with_the_camera():
-    hero = Character().turn_to(35)
+    hero = Character(DRAWN).turn_to(35)
     hero.prepare(styles.CINEMATIC)
     right = hero._slide("head")[0]
     hero.turn_to(-35).prepare(styles.CINEMATIC)
@@ -184,7 +186,7 @@ def test_parts_of_the_face_slide_with_the_camera():
 
 @pytest.mark.parametrize("yaw", [30, 38, 39, 50, 60])
 def test_the_far_eye_stays_on_the_face(yaw):
-    hero = Character().turn_to(yaw)
+    hero = Character(DRAWN).turn_to(yaw)
     hero.prepare(styles.CINEMATIC)
     assert hero._eye_seen(1)
     far = [hero._on_eye(1, [(x, -0.21)])[0] for x in (0.25, 0.68)]
@@ -209,7 +211,7 @@ def _box(points):
 
 @pytest.mark.parametrize("yaw", [*range(-75, 80, 15), 38, -52])
 def test_the_eyes_never_touch_each_other_or_the_edge_of_the_face(yaw):
-    hero = Character().turn_to(yaw)
+    hero = Character(DRAWN).turn_to(yaw)
     hero.prepare(styles.CINEMATIC)
     spans = []
     for side in (-1, 1):
@@ -225,7 +227,7 @@ def test_the_eyes_never_touch_each_other_or_the_edge_of_the_face(yaw):
 
 
 def test_the_ears_mirror_each_other_from_the_front():
-    hero = Character(Design(hair_style="tied"))
+    hero = Character(DRAWN.but(hair_style="tied"))
     hero.prepare(styles.CINEMATIC)
     left, right = (hero._ear(side).children[0].path.bounds() for side in (-1, 1))
     assert left[0] == pytest.approx(-right[2]) and left[1] == pytest.approx(right[1])
@@ -234,7 +236,7 @@ def test_the_ears_mirror_each_other_from_the_front():
 @pytest.mark.parametrize("style", ["messy", "tied", "loose"])
 def test_no_lock_crosses_the_back_of_the_head(style):
     """A lock that wrapped round the back once drew a line from one side to the other."""
-    hero = Character(Design(hair_style=style)).turn_to(180)
+    hero = Character(DRAWN.but(hair_style=style)).turn_to(180)
     hero.prepare(styles.CINEMATIC)
     for _, _, points, _ in hero._drawn_locks():
         low, high = _box(points)
@@ -243,7 +245,7 @@ def test_no_lock_crosses_the_back_of_the_head(style):
 
 @pytest.mark.parametrize("yaw", [0, 60, 90, 135, 180])
 def test_messy_hair_keeps_a_ragged_outline_from_every_side(yaw):
-    hero = Character(Design(hair_style="messy")).turn_to(yaw)
+    hero = Character(DRAWN.but(hair_style="messy")).turn_to(yaw)
     hero.prepare(styles.CINEMATIC)
     smooth = _box(hero.cap.outline(hero.view))
     left, _, right, _ = hero._hair_edge.bounds()

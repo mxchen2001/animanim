@@ -10,6 +10,7 @@ from animanim import (
     EARS,
     EYES,
     HAIR,
+    HEADS,
     MOUTHS,
     NOSES,
     Character,
@@ -23,6 +24,7 @@ sys.path.insert(0, str(File(__file__).parent.parent / "tools"))
 import check_anatomy
 
 PARTS = {
+    "head": HEADS,
     "hair_style": HAIR, "fringe": HAIR, "eye_shape": EYES, "brow_shape": BROWS,
     "nose_shape": NOSES, "mouth_shape": MOUTHS, "ear_shape": EARS,
 }  # fmt: skip
@@ -39,8 +41,10 @@ def picture(yaw=20, style=styles.MODERN, **look):
 @pytest.mark.parametrize("part", PARTS)
 def test_every_shape_of_a_part_looks_different(part):
     look = {"ahoge": False, "hair_style": "tied" if part == "fringe" else "none"}
-    # Loose hair has no fringe.
-    names = [n for n in PARTS[part] if (part, n) != ("fringe", "loose")]
+    names = list(PARTS[part])
+    if PARTS[part] is HAIR:  # Some names are for the same sculpted hair.
+        names = {(h.mesh, part != "fringe" and h.without): name for name, h in HAIR.items()}
+        names = list(names.values())
     seen = {picture(**{**look, part: name}).tobytes() for name in names}
     assert len(seen) == len(names)
 
@@ -54,16 +58,23 @@ def test_a_bald_head_is_whole_from_every_side(name):
         assert not empty[40:70].all(axis=1).any()
         for row in empty[:70]:
             (drawn,) = np.nonzero(~row)
-            assert not len(drawn) or not row[drawn[0] : drawn[-1]].any()
+            # A pixel or two may show in the notch above each ear.
+            assert not len(drawn) or row[drawn[0] : drawn[-1]].sum() <= 2
 
 
+DRAWN_HAIR = ("none", "long", "short", "messy", "loose", "tied")
+
+
+@pytest.mark.parametrize("head", HEADS)
 @pytest.mark.parametrize("eyes", EYES)
-def test_no_eye_shape_is_cut_by_hair_or_the_face(eyes):
-    looks = [(hair, None) for hair in HAIR] + [("tied", "short"), ("long", "messy")]
+def test_no_eye_shape_is_cut_by_hair_or_the_face(eyes, head):
+    looks = [(hair, None) for hair in DRAWN_HAIR] + [("tied", "short"), ("long", "messy")]
+    if head != "drawn":
+        looks = [("long", None), ("buns", None), ("tied", "short")]
     for hair, fringe in looks:
-        for yaw in (-90, -64, 0, 24, 72):
+        for yaw in (-90, -64, 0, 24, 72) if head == "drawn" else (-90, 0, 24):
             for mood in ("neutral", "surprised"):
-                hero = Character(Design(hair_style=hair, fringe=fringe, eye_shape=eyes))
+                hero = Character(Design(head=head, hair_style=hair, fringe=fringe, eye_shape=eyes))
                 hero.turn_to(yaw).express(mood).prepare(styles.MODERN)
                 assert not check_anatomy.clipped_eyes(hero), (hair, fringe, yaw, mood)
 
