@@ -845,6 +845,14 @@ class Character(Rig):
         near = side * view.sin <= 0
         ((x, y),) = _moved(self._in_space([(0.88 * side, -0.22, -0.3)]), *self._slide("ear"))
         wide = float(np.interp(turned, _EAR["turned"], _EAR["width" if near else "far width"]))
+        if near:  # On a short face it sits nearer the front, or the head looks stretched.
+            front, level = (1 if view.sin >= 0 else -1), -0.21 + self.face.eye_level
+            long = level - self._lower(-1.22)
+            back = max(self._edge(level) - x * front - 1.38 * long, 0)
+            _, (eye, _), narrow, *_ = self._eyes[side]  # It stays clear of the eye.
+            clear = eye * front - 0.4 * self.face.eye_width * narrow - wide / 2 - x * front
+            back = min(back, max(clear, 0))
+            x += front * back * float(np.interp(turned, [40, 85, 95, 125], [0, 1, 1, 0]))
         # Its free edge points away from the face, and from behind it points away from the hair.
         out = side if turned < 130 else -side
         tall = 0.66 * (1 - 0.2 * abs(view.up))
