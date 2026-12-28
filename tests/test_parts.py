@@ -59,7 +59,9 @@ def test_a_bald_head_is_whole_from_every_side(name):
         for row in empty[:70]:
             (drawn,) = np.nonzero(~row)
             # A pixel or two may show in the notch above each ear.
-            assert not len(drawn) or row[drawn[0] : drawn[-1]].sum() <= 2
+            if len(drawn):
+                middle = (drawn[0] + drawn[-1]) // 2
+                assert row[drawn[0] : middle].sum() <= 2 and row[middle : drawn[-1]].sum() <= 2
 
 
 DRAWN_HAIR = ("none", "long", "short", "messy", "loose", "tied")

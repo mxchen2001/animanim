@@ -182,12 +182,15 @@ draw it:
 
 - The face is lit as if it were a smooth egg, so shadows fall in a few large, clean shapes.
 - The hair casts its shadow on the face by being moved a little along the light.
-- Lines are drawn where one surface ends in front of another.
-- Irises, brows, the nose and a closed mouth are drawn on the face, so that they stay crisp.
+- Lines are drawn where one surface ends in front of another. They are then redrawn as a few long pen
+  strokes with sharp corners and thin ends, and short or doubled lines are left out, so that the
+  result looks drawn and not rendered.
+- Irises, lashes, brows, the nose and a closed mouth are drawn on the face, so that they stay crisp.
+- The shine on the hair is one drawn shape that faces the viewer, as in a cel.
 - Hair in front of an eye is moved out of the way, and brows show through the fringe.
 
-The mesh code is in [sculpt.py](src/animanim/sculpt.py) and the drawing in
-[sculpted.py](src/animanim/sculpted.py). A new pose takes about half a second to draw. Frames in
+The mesh code is in [sculpt.py](src/animanim/sculpt.py), the pen strokes in
+[ink.py](src/animanim/ink.py) and the drawing in [sculpted.py](src/animanim/sculpted.py). A new pose takes about half a second to draw. Frames in
 which the head does not move cost nothing extra.
 
 The body is made of `Solid` shapes, each given by three curves: half of the front view, and the front

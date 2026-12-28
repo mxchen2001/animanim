@@ -215,6 +215,12 @@ class Sheet:
             return (corners * weights).sum(1)
         return (corners * weights[..., None]).sum(1)
 
+    def at(self, grid, points) -> np.ndarray:
+        """The values of a grid at points on the plane."""
+        row = ((self.top - points[:, 1]) * self.detail).astype(int)
+        column = ((points[:, 0] - self.left) * self.detail).astype(int)
+        return grid[np.clip(row, 0, grid.shape[0] - 1), np.clip(column, 0, grid.shape[1] - 1)]
+
     def grid(self, values) -> np.ndarray:
         return values.reshape(self.shape)
 
@@ -225,8 +231,12 @@ class Sheet:
         )
 
     def trace(self, mask, smooth: float = 2.0, least: int = 14, holes: bool = True) -> Path:
-        """The outline of an area. Areas and holes whose outline is under ``least`` pixels long
-        are left out, and all holes unless ``holes`` is true."""
+        """The outline of an area, as :meth:`loops` finds it."""
+        return _joined(self.loops(mask, smooth, least, holes), True)
+
+    def loops(self, mask, smooth: float = 2.0, least: int = 14, holes: int | bool = True) -> list:
+        """Chains of points around an area. Areas and holes whose outline is under ``least``
+        pixels long are left out. ``holes`` is a longer limit for holes, or false for none."""
         padded = np.pad(mask, 1)
         # Walk around the area with the inside on the same hand.
         steps = []
@@ -243,7 +253,7 @@ class Sheet:
             steps.append(np.stack([r + a, k + b, r + c, k + d], axis=1))
         steps = np.concatenate(steps)
         if not len(steps):
-            return Path()
+            return []
         wide = mask.shape[1] + 1
         start, end = steps[:, 0] * wide + steps[:, 1], steps[:, 2] * wide + steps[:, 3]
         after: dict[int, list[int]] = {}
@@ -263,9 +273,9 @@ class Sheet:
                 i = following[0]
             if len(loop) < least:
                 continue
-            if holes or _around(steps[loop]):
+            if _around(steps[loop]) or (holes and len(loop) >= holes):
                 paths.append(self._curve(steps[loop, :2].astype(float), True, smooth))
-        return _joined(paths, True)
+        return paths
 
     def lines(self, across, down, smooth: float = 2.0, least: int = 8) -> list[np.ndarray]:
         """Chains of points along marked edges between pixels.
@@ -342,8 +352,3 @@ def _around(steps: np.ndarray) -> bool:
 def _joined(chains, closed: bool) -> Path:
     curves = [Path.smooth(c, closed).curves[0] for c in chains if len(c) > 2]
     return Path(curves, [closed] * len(curves))
-
-
-def ink_path(chains) -> Path:
-    """Several lines as one path."""
-    return _joined(chains, False)

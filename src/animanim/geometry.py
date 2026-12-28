@@ -161,7 +161,9 @@ class Path:
         profile = TAPERS[taper] if isinstance(taper, str) else taper
         builder = skia.PathBuilder()
         for curves in self.curves:
-            points, tangents = sample_curves(curves, 10)
+            # Long curves take more points, so that no facets show.
+            longest = np.linalg.norm(np.diff(curves, axis=1), axis=2).sum(1).max()
+            points, tangents = sample_curves(curves, int(np.clip(longest / 0.03, 10, 80)))
             along = np.append(0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1)))
             along /= max(along[-1], 1e-9)
             half = width / 2 * profile(along)[:, None]
@@ -205,6 +207,7 @@ TAPERS = {
     "start": lambda s: s**0.7,
     "end": lambda s: np.clip(1 - s, 0, 1) ** 0.7,
     "tips": lambda s: np.clip(np.minimum(s, 1 - s) * 9, 0.12, 1) ** 0.6,
+    "pen": lambda s: 0.5 + 0.5 * np.clip(np.minimum(s, 1 - s) * 5, 0, 1) ** 0.7,
 }
 
 

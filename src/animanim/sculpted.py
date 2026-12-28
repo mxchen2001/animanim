@@ -2,8 +2,9 @@
 
 It follows the way 3D characters are drawn in anime games and concerts. The face is lit as if it
 were a smooth egg, so that shadows fall in large clean shapes. Hair casts a shadow on the face by
-being moved along the light. Lines are drawn where one surface passes in front of another. The
-irises, brows, nose and mouth are drawn on the face, in the style of the scene.
+being moved along the light. Lines are drawn where one surface passes in front of another, as pen
+strokes (see :mod:`~animanim.ink`). The irises, lashes, brows, nose and mouth are drawn on the face,
+in the style of the scene.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ from .body import tube_outline
 from .cel import Group, Shape
 from .color import mix_color
 from .drawing import circle_points
-from .geometry import Path
+from .geometry import Corner, Path
+from .ink import SPACING, longest_run, outline, strokes, tidy
 from .parts import BROWS, EYES
 from .sculpt import (
     EAR,
@@ -29,7 +31,6 @@ from .sculpt import (
     Sheet,
     hair_mesh,
     head_mesh,
-    ink_path,
     unit,
 )  # fmt: skip
 
@@ -228,7 +229,7 @@ class SculptedParts:
             normals = np.stack(self.view.project(*mesh.normals.T), axis=1)
             smooth = unit((q - EGG[0]) / EGG[1])
             smooth = np.stack(self.view.project(*smooth.T), axis=1)
-            normal = unit(0.45 * normals + 0.55 * smooth)
+            normal = unit(0.05 * normals + 0.95 * smooth)
             shown = keep[mesh.labels]
             # The scalp is one piece all round, so only its part behind the neck goes there.
             corners = mesh.faces
@@ -314,24 +315,45 @@ class SculptedParts:
         high = np.max([p[:, :2].max(0) for p in points], axis=0)
         return *(low - 0.05), *(high + 0.05)
 
-    def _hair_lines(self, sheet: Sheet, strand) -> Group:
+    def _hair_lines(self, sheet: Sheet, strand, edge: Path) -> Group:
+        """The outline of the hair, and lines where one strand is in front of another."""
         shown = strand > 0
-        lines = sheet.lines(*_jumps(sheet.grid(sheet.depth), shown, STEP_HAIR, strand), least=30)
-        ink = {"stroke": self.line, "stroke_width": 0.03}
-        return Group(
-            Shape(sheet.trace(shown, least=140), **ink), Shape(ink_path(lines), taper="tips", **ink)
-        )
+        edges = _jumps(sheet.grid(sheet.depth), shown, STEP_HAIR, strand)
+        # Strands that run along the outline would double it.
+        rim = _grown(~shown, int(0.055 * DETAIL))
+        chains = []
+        for chain in tidy(sheet.lines(*edges, smooth=3, least=6), 0.3):
+            away = ~sheet.at(rim, chain)
+            begin, end = longest_run(away)
+            if (end - begin) * SPACING < 0.25:
+                continue
+            # A line may still reach the outline, but not run along it.
+            begin, end = max(begin - 6, 0), min(end + 6, len(chain))
+            chains.append(chain[begin:end])
+        out = Group(Shape(edge, stroke=self.line, stroke_width=0.04, taper="pen"))
+        for chain in chains:
+            ends = sheet.at(rim, chain[[0, -1]])
+            taper = "both" if ends[0] == ends[1] else "end" if ends[0] else "start"
+            runs = [c for c in strokes(chain, False, 0.025, sharp=80) if _span(c) > 0.12]
+            if not runs:
+                continue
+            taper = "both" if len(runs) > 1 else taper
+            width = 0.03 * np.clip(len(chain) * SPACING / 0.7, 0.55, 1)
+            path = Path(runs, [False] * len(runs))
+            out.attach(Shape(path, stroke=self.line, stroke_width=width, taper=taper))
+        return out
 
     def _draw_far_hair(self, hair):
         if not any(piece["far"].any() for piece in hair):
             return
         sheet, strand, lit, _ = self._hair_sheet(hair, "far")
         behind = mix_color(self.hair, self.hair_shade, 0.45)
-        shape = Shape(sheet.trace(strand > 0), fill=behind, clip=True)
+        path, edge = outline(sheet.loops(_even(strand > 0), 1.5, 60), 0.02)
+        shape = Shape(path, fill=behind, clip=True)
         # What hangs behind the neck is in shadow.
         dark = Path.smooth([(-0.75, 0), (0.95, 0), (1.05, -1.6), (0.6, -3.2), (-0.6, -1.9)], True)
         shape.attach(Shape(dark, fill=self.hair_shade, role="shade"))
-        self.back_hair.attach(shape, self._hair_lines(sheet, strand))
+        self.back_hair.attach(shape, self._hair_lines(sheet, strand, edge))
 
     def _draw_near_hair(self, hair):
         if not hair:
@@ -340,23 +362,49 @@ class SculptedParts:
         shown = strand > 0
         if not shown.any():
             return
-        path = sheet.trace(shown, least=140)
+        path, edge = outline(sheet.loops(_even(shown, 3, self._notch), 1.5, 140, 280), 0.02)
         self._marks["hair"].append(path)
         shape = Shape(path, fill=self.hair, clip=True)
-        shape.attach(Shape(sheet.trace(shown & (lit < 0.12)), fill=self.hair_shade, role="shade"))
-        # A band of light around the crown, with teeth along its lower edge.
-        across = np.arange(strand.shape[1]) / DETAIL + sheet.left
-        teeth = np.abs((across * 4.3 + 0.8 * np.sin(across * 5)) % 1 - 0.5) * 2
-        band = (
-            shown
-            & (rise < 0.655)
-            & (rise > 0.54 + 0.09 * teeth * (0.6 + 0.4 * np.sin(across * 9)))
-            & (lit > 0.25)
-        )
-        shape.attach(Shape(sheet.trace(band, 1.5), fill=self.hair_light, role="light"))
-        self.head.attach(shape, self._hair_lines(sheet, strand))
+        dark = _even(shown & (lit < 0.05), 6)
+        shape.attach(Shape(_flat(sheet, dark, 90), fill=self.hair_shade, role="shade"))
+        shape.attach(Shape(self._shine(), fill=self.hair_light, role="light"))
+        self.head.attach(shape, self._hair_lines(sheet, strand, edge))
         if self.design.ahoge and not any(piece["mesh"].tufts.any() for piece in hair):
             self._pose_ahoge(0.06)
+
+    @property
+    def _notch(self) -> int:
+        """Notches in the hair narrower than twice this are filled. Spiky hair keeps its own."""
+        return 3 if self.hair_style.cropped or self.hair_style.ragged else 6
+
+    def _shine(self) -> Path:
+        """The light on the crown, as an illustrator draws it: a band with a few long teeth.
+
+        It faces the viewer at every angle, so it stays in place as the head turns.
+        """
+        x0, y0, _ = self.view.project(0.0, 0.72, -0.05)
+        half = 1.12 * self.face.width
+        # Each hairstyle gets its own teeth.
+        vary = sum(map(ord, self.hair_style.mesh)) % 7
+        bands = []
+        for start, end, teeth in ((-68, -37, 3), (-32, 40, 6), (46, 62, 1)):
+
+            def on(degrees, drop):
+                a = np.radians(degrees)
+                # The teeth follow the hair, which spreads out from the crown.
+                return x0 + half * np.sin(a) * (1 + 0.25 * drop), y0 + 0.36 * np.cos(a) - 0.1 - drop
+
+            step = (end - start) / teeth
+            points = [Corner(*on(start, 0.08))]
+            points += [on(start + (end - start) * t, 0.0) for t in (0.2, 0.5, 0.8)]
+            points.append(Corner(*on(end, 0.08)))
+            for k in range(teeth)[::-1]:
+                long = (0.15, 0.27, 0.18, 0.22)[(k + vary) % 4]
+                points.append(Corner(*on(start + step * (k + 0.5), long)))
+                if k:
+                    points.append(Corner(*on(start + step * (k + 0.1), 0.1)))
+            bands.append(Path.smooth(points, closed=True).curves[0])
+        return Path(bands, [True] * len(bands))
 
     # The face
 
@@ -400,7 +448,9 @@ class SculptedParts:
         head = kinds >= 0
         hair_shown = near[1] > 0
         if hair_shown.any():  # Hair that passes behind the face, so that no gap shows.
-            under = hair_shown | (_grown(hair_shown, 4) & head)
+            under = _even(hair_shown, 3, self._notch) & ~_grown(~hair_shown, 2) | (
+                _grown(hair_shown, 4) & head
+            )
             self.head.attach(Shape(sheet.trace(under, least=140), fill=self.hair))
         skin = Shape(sheet.trace(bare), fill=self.skin, clip=True)
         self._marks["face"] = [skin.path]
@@ -411,7 +461,7 @@ class SculptedParts:
         if over.any() and down:
             shade |= _moved(over, down, aside)
         shade &= np.isin(kinds, (SKIN, EAR, LASH, WHITE, IRIS))
-        skin.attach(Shape(sheet.trace(shade), fill=self.skin_shade, role="shade"))
+        skin.attach(Shape(_flat(sheet, _even(shade), 40), fill=self.skin_shade, role="shade"))
         self._draw_blush(skin)
         self._draw_nose(skin)
         self._draw_mouth(skin, sheet, kinds)
@@ -420,9 +470,6 @@ class SculptedParts:
         self.head.attach(eyes)
         for side in (0, 1):
             self._draw_eye(eyes, sheet, kinds, side)
-        lashes = kinds == LASH
-        if lashes.any():
-            eyes.attach(Shape(sheet.trace(lashes, 1.2, 10), fill=self.line, role="ink"))
 
     def _draw_lashes(self, sheet: Sheet, kinds):
         """Lashes are painted on sheets, whose clear parts are cut away."""
@@ -477,16 +524,23 @@ class SculptedParts:
         # The skull runs into the neck without a line behind the jaw.
         hidden = nape & (deep < -0.1)
         inner = np.isin(kinds, (WHITE, IRIS, LASH, MOUTH, TONGUE, TEETH))
-        least = np.where(_grown(kinds == EAR, 3), 0.05, STEP_FACE)
+        step = np.where(_grown(kinds == EAR, 3), 0.05, STEP_FACE)
         edges = []
         for axis in (1, 0):
             (a, b), (g, h) = _pairs(head, axis), _pairs(hidden, axis)
             edges.append((a != b) & ~(g | h))
-        jumps = _jumps(depth, head & ~_grown(inner, 1) & (depth > -8), least)
-        outline = ink_path(sheet.lines(*edges, smooth=3.5, least=24))
-        inner = ink_path(sheet.lines(*jumps, least=24))
-        ink = {"stroke": self.line, "stroke_width": 0.034}
-        return Group(Shape(outline, **ink), Shape(inner, taper="tips", **ink))
+        jumps = _jumps(depth, head & ~_grown(inner, 1) & (depth > -8), step)
+        out = Group()
+        for lines, least, loose, taper in (
+            (edges, 0.16, 0.012, "pen"),
+            (jumps, 0.08, 0.02, "tips"),
+        ):
+            found = []
+            for chain in tidy(sheet.lines(*lines, smooth=3, least=6), least):
+                found += strokes(chain, False, loose)
+            path = Path(found, [False] * len(found))
+            out.attach(Shape(path, stroke=self.line, stroke_width=0.038, taper=taper))
+        return out
 
     def _draw_eye(self, eyes: Group, sheet: Sheet, kinds, side: int):
         columns = sheet.left + (np.arange(sheet.shape[1]) + 0.5) / sheet.detail
@@ -498,10 +552,18 @@ class SculptedParts:
         others, _, _ = self.view.project(np.array([-cx]), 0.0, cz)
         here, _, _ = self.view.project(np.array([cx]), 0.0, cz)
         nearest = np.abs(columns - here) <= np.abs(columns - others)
-        open_ = open_ & (columns > reach[0]) & (columns < reach[1]) & nearest
-        if open_.sum() < 30:
-            return
+        near = (columns > reach[0]) & (columns < reach[1]) & nearest
+        open_ = open_ & near
+        if open_.sum() < 260:  # Closed, or out of sight but for a sliver.
+            lashes = sheet.loops(_even((kinds == LASH) & near, 2), 1.2, 40)
+            eyes.attach(Shape(outline(lashes, 0.008)[0], fill=self.line, role="ink"))
+            if open_.sum() < 30:
+                return
         white = Shape(sheet.trace(open_, 1.5), fill="#fffdfb", clip=True)
+        if open_.sum() >= 260:
+            lashes = self._lash_shapes(sheet, open_, out)
+        else:
+            lashes = []
         (ox, oy, _), (ux, uy, _), (vx, vy, _) = (
             self.view.project(*v) for v in ((cx, cy, cz), flat, (0.0, 1.0, 0.0))
         )
@@ -515,6 +577,7 @@ class SculptedParts:
             low, high = ends[:, 0].min(), ends[:, 1].min()  # Inside the face in every row.
             room = (high - low) / max(2 * abs(ux) * w, 1e-6)
             if room < 0.45:  # Only a sliver is left, which would be a stray mark.
+                eyes.attach(white, *lashes)
                 return
             ux, uy = ux * min(room, 1), uy * min(room, 1)
             ox -= front * np.clip(ox * front - high + abs(ux) * w, 0, 0.2)
@@ -529,7 +592,45 @@ class SculptedParts:
         self._paint_iris(white, out, on, x, y, w, h)
         lid = open_ & ~_moved(open_, int(0.07 * self.face.eye_height**0.5 * DETAIL), 0)
         white.attach(Shape(sheet.trace(lid, 1.5), fill="#5a4a7a59"))
-        eyes.attach(white)
+        eyes.attach(white, *lashes)
+
+    def _lash_shapes(self, sheet: Sheet, open_, out: int) -> list[Shape]:
+        """The upper lashes as one swelling stroke of ink with a flick at its outer end, and a
+        thin line under the outer half of the eye."""
+        weight = self.face.lashes * self.eye_shape.lash
+        used = np.flatnonzero(open_.sum(axis=0) > 1)
+        columns = used if out > 0 else used[::-1]  # From the nose outwards.
+        x = sheet.left + (columns + 0.5) / sheet.detail
+        top = sheet.top - open_[:, columns].argmax(axis=0) / sheet.detail
+        low = sheet.top - (len(open_) - open_[::-1, columns].argmax(axis=0)) / sheet.detail
+        t = np.linspace(0, 1, len(x))
+        # The lids as simple curves, without the bumps of the mesh.
+        upper, lower = (np.polyfit(t, y, min(4, len(t) - 1)) for y in (top, low))
+        across = abs(x[-1] - x[0])
+        turned = np.clip(across / 0.42, 0, 1)
+        s = np.linspace(0, 1, 9)
+        px = np.interp(s, t, x)
+        lid = np.polyval(upper, s) - 0.012
+        # Thin at the nose, thickest past the middle.
+        thick = 0.1 * weight * np.interp(s, [0, 0.15, 0.6, 1], [0.12, 0.5, 1, 0.85])
+        flick = out * 0.13 * turned**2 * min(weight, 1.1)
+        end, height = px[-1], lid[-1]
+        points = [Corner(px[0] - out * 0.03 * turned, lid[0] - 0.01)]
+        points += list(zip(px[1:].tolist(), (lid + thick)[1:].tolist(), strict=True))
+        points.append(Corner(end + flick, height + 0.035 * weight))
+        points.append(Corner(end + 0.45 * flick, height + 0.005))
+        if weight > 0.7:
+            points.append(Corner(end + 0.75 * flick, height - 0.065 * weight))
+        points.append(Corner(end - 0.1 * flick, height - 0.03))
+        points += list(zip(px[-2:0:-1].tolist(), lid[-2:0:-1].tolist(), strict=True))
+        path = Path.smooth(points, closed=True)
+        s = np.linspace(0.42, 0.97, 6)
+        under = np.stack([np.interp(s, t, x), np.polyval(lower, s) - 0.004], axis=1)
+        width = 0.02 * np.clip(weight, 0.7, 1.2)
+        return [
+            Shape(path, fill=self.line, role="ink"),
+            self._ink(under.tolist(), width, "both"),
+        ]
 
     def _draw_blush(self, skin: Shape):
         amount = np.clip(self.blush, 0, 1) * 0.6
@@ -664,6 +765,24 @@ def _solid(mask: np.ndarray, reach: int) -> np.ndarray:
     """An area without its parts that are thinner than about twice ``reach``."""
     kept = ~_grown(~mask, reach)
     return _grown(kept, reach * 4) & mask
+
+
+def _span(curves: np.ndarray) -> float:
+    """About how long joined curves are."""
+    return float(np.linalg.norm(curves[:, 3] - curves[:, 0], axis=1).sum())
+
+
+def _even(mask: np.ndarray, reach: int = 3, fill: int | None = None) -> np.ndarray:
+    """An area without the slivers that are narrower than about twice ``reach``, and without
+    notches narrower than twice ``fill``, which is the same if it is left out."""
+    fill = fill or reach
+    full = ~_grown(~_grown(mask, fill), fill)
+    return _grown(~_grown(~full, reach), reach)
+
+
+def _flat(sheet: Sheet, mask: np.ndarray, least: int) -> Path:
+    """An area as a simple shape with few points, like one cut out of paper."""
+    return outline(sheet.loops(mask, 2.5, least), 0.03)[0]
 
 
 def _moved(mask: np.ndarray, down: int, aside: int) -> np.ndarray:
