@@ -185,6 +185,10 @@ that its own prompt describes. For comparison, two different pictures score 45 o
 pictures of the same character by the same artist, at different angles, score 61. The pictures are
 not in this repository. The scores are in [prompt_scores.json](tools/prompt_scores.json).
 
+As one more round, Seedream 5 Pro finished [the same 17 drawings](docs/seedream). It keeps the
+layout and gives better lines (70.7, up from 64.1) and painted hair, but dulls the colours, so it
+scores 64.1. With the drawing's own colours put back it scores 66.4.
+
 ## Characters
 
 ![The built-in expressions](docs/expressions.png)

@@ -348,5 +348,66 @@
    "round": 7,
    "average": 66.1
   }
- ]
+ ],
+ "finished_by_ai": {
+  "model": "Seedream 5 Pro over the round 7 drawings (docs/seedream)",
+  "as it came": {
+   "average": {
+    "proportions": 57.5,
+    "colours": 62.2,
+    "shapes": 67.5,
+    "lines": 70.7,
+    "total": 64.1
+   },
+   "own_picture_first": 15,
+   "each": {
+    "sylvie": 61.3,
+    "sylvie-turned": 69.2,
+    "eileen": 69.5,
+    "lucy": 65.8,
+    "ai-chan": 66.8,
+    "icecat": 63.7,
+    "camelia-orange": 59.6,
+    "camelia-blonde": 58.0,
+    "hachi": 61.4,
+    "lin": 64.7,
+    "shiny": 71.8,
+    "sara": 63.0,
+    "puck": 61.4,
+    "bow": 60.8,
+    "boy": 64.3,
+    "maid": 59.1,
+    "rooftop": 68.6
+   }
+  },
+  "with the drawing's colours put back": {
+   "average": {
+    "proportions": 57.5,
+    "colours": 69.5,
+    "shapes": 68.3,
+    "lines": 70.7,
+    "total": 66.4
+   },
+   "own_picture_first": 17,
+   "each": {
+    "sylvie": 64.1,
+    "sylvie-turned": 73.9,
+    "eileen": 72.8,
+    "lucy": 67.5,
+    "ai-chan": 74.4,
+    "icecat": 63.9,
+    "camelia-orange": 63.2,
+    "camelia-blonde": 66.0,
+    "hachi": 62.2,
+    "lin": 61.5,
+    "shiny": 70.2,
+    "sara": 64.0,
+    "puck": 62.0,
+    "bow": 64.2,
+    "boy": 68.3,
+    "maid": 60.5,
+    "rooftop": 70.9
+   }
+  }
+ }
 }
