@@ -163,6 +163,8 @@ class Face:
     width: float = 1.0
     chin: float = 1.0
     jaw: float = 1.0
+    #: How far the line of the jaw stops short of the ear when the head turns, from 0 to 1.
+    open_jaw: float = 0.0
     #: The body: 0 is slim, for a large head, and 1 has natural proportions.
     build: float = 0.0
     #: The thickness of the neck, and how far it raises the head, in head units.

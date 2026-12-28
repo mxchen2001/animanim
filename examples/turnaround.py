@@ -7,9 +7,11 @@ animanim examples/turnaround.py Spin -q m    a full turn, then a conversation in
 from animanim import *
 
 MIO = Design(hair="#3a4a4c", eyes="#c98a3a", skin="#f6d3c4", outfit="shirt", scarf="#8c2f39",
-             top="#ece8ee", hair_style="loose", ahoge=False, shoulders=0.84)  # fmt: skip
+             top="#ece8ee", hair_style="loose", ahoge=False, shoulders=0.84,
+             lids=0.84)  # fmt: skip
 KAITO = Design(hair="#8a5a3c", eyes="#5b87a8", skin="#f2caa6", outfit="shirt", scarf="#23272f",
-               top="#eceae0", hair_style="messy", ahoge=False, shoulders=1.02)  # fmt: skip
+               top="#eceae0", hair_style="messy", ahoge=False, shoulders=1.02, iris=0.7,
+               lids=0.84)  # fmt: skip
 
 
 class Sheet(Scene):

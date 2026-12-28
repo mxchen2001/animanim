@@ -183,8 +183,18 @@ art style and design therefore works at every angle, and turns are smooth.
 
 The finished frame matters more than the solid, so the drawing cheats the way an illustrator does.
 The tables `_CHEATS` and `_SLIDES` in [character.py](src/animanim/character.py) say how, angle by
-angle: the eyes, brows, nose, mouth and ears slide away from where a real head would have them, the
-nose sharpens in profile, and the far eye keeps its shape as it nears the edge of the face.
+angle: the whole head shifts, the eyes, nose, mouth and ears slide away from where a real head would
+have them, and the nose sharpens in profile. Eyes and ears are flat drawings with a width for each
+angle, in `_EYES` and `_EAR`, so the far eye never runs over the edge of the face. The locks of hair
+in `_LOCKS` are laid around the head and cut where they pass out of sight.
+
+To match a reference, [compare_face.py](tools/compare_face.py) measures the drawing against
+landmarks read off a picture, prints the differences in percent of the head, and lays one over the
+other. Change the tables and run it again until nothing stands out:
+
+```console
+$ python tools/compare_face.py reference.json --character examples/turnaround.py:KAITO
+```
 
 `Design` changes the look:
 
@@ -193,7 +203,8 @@ ren = Character(Design(hair="#d9803f", eyes="#3fa06a", hair_style="short", scarf
 ```
 
 `hair_style` is `long`, `short`, `messy`, `loose` or `tied`, and `outfit` is `sailor` or `shirt`.
-`shoulders` makes a character slighter (0.9) or broader (1.05). A style chooses between a slim body
+`shoulders` makes a character slighter (0.9) or broader (1.05). `iris` and `lids` make the irises
+smaller and the eyes narrower. A style chooses between a slim body
 and natural proportions with `face={"build": 1}`.
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.

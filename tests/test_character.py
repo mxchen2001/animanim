@@ -146,9 +146,9 @@ def test_the_face_is_hidden_from_behind():
 def test_the_drawing_bends_the_head_to_suit_the_angle():
     hero = Character()
     hero.prepare(styles.CINEMATIC)
-    assert hero._cheat("back") == 0 and hero._cheat("lock") == 0
+    assert hero._cheat("lift") == 0 and hero._cheat("chin") == 0
     hero.turn_to(-90).prepare(styles.CINEMATIC)
-    assert hero._cheat("near") < 1 < hero._cheat("nose")
+    assert hero._cheat("lift") != 0 and hero._cheat("nose") > 1
 
 
 def test_a_longer_neck_raises_the_head_only():
@@ -175,9 +175,9 @@ def test_no_hair_goes_missing_in_profile(config):
 def test_parts_of_the_face_slide_with_the_camera():
     hero = Character().turn_to(35)
     hero.prepare(styles.CINEMATIC)
-    right = hero._slide("face")[0]
+    right = hero._slide("head")[0]
     hero.turn_to(-35).prepare(styles.CINEMATIC)
-    assert right > 0 and hero._slide("face")[0] == -right
+    assert right > 0 and hero._slide("head")[0] == -right
     hero.turn_to(0).prepare(styles.CINEMATIC)
     assert hero._slide("ear") == (0, 0)
 
@@ -187,9 +187,10 @@ def test_the_far_eye_stays_on_the_face(yaw):
     hero = Character().turn_to(yaw)
     hero.prepare(styles.CINEMATIC)
     assert hero._eye_seen(1)
-    middle = hero._on_head([(0.45, -0.21)], part="far eye")[0]
-    edge = max(p[0] for p in hero.skull.outline(hero.view) if abs(p[1] - middle[1]) < 0.1)
-    assert middle[0] < edge + hero._slide("face")[0]
+    far = [hero._on_eye(1, [(x, -0.21)])[0] for x in (0.25, 0.68)]
+    near = hero._on_eye(-1, [(-0.25, -0.21)])[0]
+    edge = max(p[0] for p in hero._outline() if abs(p[1] - far[1][1]) < 0.1)
+    assert near[0] < far[0][0] < far[1][0] < edge
 
 
 def test_build_and_shoulders_shape_the_body():
@@ -200,3 +201,41 @@ def test_build_and_shoulders_shape_the_body():
 
     assert width({"build": 1}) > width({}) + 0.1
     assert width({"build": 1}, shoulders=0.9) < width({"build": 1})
+
+
+def _box(points):
+    return [min(p[0] for p in points), max(p[0] for p in points)]
+
+
+@pytest.mark.parametrize("yaw", [*range(-75, 80, 15), 38, -52])
+def test_the_eyes_never_touch_each_other_or_the_edge_of_the_face(yaw):
+    hero = Character().turn_to(yaw)
+    hero.prepare(styles.CINEMATIC)
+    spans = []
+    for side in (-1, 1):
+        if hero._eyes.get(side):
+            (cx, _), (x, y), wide, tall, tilt = hero._eyes[side]
+            spans.append((x - 0.19 * wide, x + 0.19 * wide, y))
+    edge = hero._outline()
+    for low, high, y in spans:
+        left, right = _box([p for p in edge if abs(p[1] - y) < 0.12])
+        assert left < low and high < right
+    if len(spans) == 2:
+        assert spans[0][1] < spans[1][0]
+
+
+def test_the_ears_mirror_each_other_from_the_front():
+    hero = Character(Design(hair_style="tied"))
+    hero.prepare(styles.CINEMATIC)
+    left, right = (hero._ear(side).children[0].path.bounds() for side in (-1, 1))
+    assert left[0] == pytest.approx(-right[2]) and left[1] == pytest.approx(right[1])
+
+
+@pytest.mark.parametrize("style", ["messy", "tied", "loose"])
+def test_no_lock_crosses_the_back_of_the_head(style):
+    """A lock that wrapped round the back once drew a line from one side to the other."""
+    hero = Character(Design(hair_style=style)).turn_to(180)
+    hero.prepare(styles.CINEMATIC)
+    for _, _, points, _ in hero._drawn_locks():
+        low, high = _box(points)
+        assert high - low < 1
