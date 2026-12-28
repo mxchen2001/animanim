@@ -196,6 +196,20 @@ other. Change the tables and run it again until nothing stands out:
 $ python tools/compare_face.py reference.json --character examples/turnaround.py:KAITO
 ```
 
+To keep a face from looking uncanny, [check_anatomy.py](tools/check_anatomy.py) compares it with a
+real human face turned to the same angle. It doesn't ask for human proportions, because anime
+departs from them on purpose. It checks that the nose, mouth and far eye move as they should when
+the head turns, that the edge of the cheek is smooth, and that the eye and mouth look right from the
+side. The same check runs on every art style in the tests:
+
+```console
+$ python tools/check_anatomy.py --character examples/turnaround.py:KAITO --style cinematic
+```
+
+The human face in `tools/human_face.json` is the canonical face mesh of
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), under the Apache
+License 2.0.
+
 `Design` changes the look:
 
 ```python
