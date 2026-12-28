@@ -86,6 +86,17 @@ def test_light_falls_on_the_side_it_comes_from():
     assert (row[outside] == plain[outside]).all()
 
 
+def test_light_can_spill_softly_past_its_edge():
+    def row(spill):
+        box = Rect(6, 5, fill="#404040", stroke=None)
+        box.light = Light("#ffffff", angle=180, width=0.05, spill=spill)
+        return picture(box)[90, :, 0]
+
+    plain, soft = row(0), row(0.6)
+    gain = (soft - plain)[56:184]  # Inside the box, from the lit side.
+    assert gain[4] > 15 and gain[4] > gain[14] >= 0 and abs(gain[-20:]).max() < 5
+
+
 def test_a_character_can_be_lit_and_unlit():
     def who():
         return Character(Design(head="drawn")).scale(1.2)

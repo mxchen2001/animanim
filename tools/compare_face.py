@@ -32,7 +32,8 @@ FLAT = {"texture": 0, "grain": 0, "bloom": 0, "vignette": 0}
 
 def as_drawn(design: Design) -> Design:
     """The design with the drawn head. These tools measure the curves that it is made of."""
-    return design.but(head="drawn")
+    own = None if isinstance(design.face, str) else design.face
+    return design.but(head="drawn", face=own)
 
 
 def measure(hero: Character, yaw: float, jaw: float | None = None) -> dict:

@@ -63,8 +63,8 @@ POSTER = Style(
 CHIBI = Style(
     line=Line(width=1.45, match_fill=0.35),
     palette=Palette(saturation=1.12, brightness=0.03),
-    face=Face(head=1.5, chin=0.8, jaw=1.08, eye_width=1.2, eye_height=1.2, eye_spacing=1.08,
-              eye_level=-0.1, glint=1.2, nose=0.6, mouth=0.9, brows=0.9),
+    face=Face(head=1.5, chin=0.8, jaw=1.08, eye_width=1.1, eye_height=1.2, eye_spacing=1.03,
+              iris=1.1, eye_level=-0.1, glint=1.2, nose=0.6, mouth=0.9, brows=0.9),
     on=3,
 )  # fmt: skip
 
@@ -75,8 +75,7 @@ THEATRICAL = Style(
     shading=Shading("soft", strength=0.95, softness=0.012, fine_shine=True),
     palette=Palette(saturation=0.92, contrast=1.03),
     finish=Finish(bloom=0.5, vignette=0.22, texture=0.06),
-    face=Face(chin=0.97, eye_height=1.1, eye_width=1.02, lashes=0.85, glint=1.15, nose=0.7,
-              mouth=0.95, brows=0.8),
+    face=Face(head=0.96, lashes=0.75, glint=1.1, nose=0.7, brows=0.75),
 )  # fmt: skip
 
 #: Grounded film drama: thin broken lines, flat colour, realistic faces with small eyes, and

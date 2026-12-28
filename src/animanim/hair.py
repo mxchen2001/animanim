@@ -52,10 +52,10 @@ class HairStyle:
     mesh: str = ""  # a file in ``meshes``, which sculpted heads wear instead of all the above
     without: tuple = ()  # strands of it to leave out
     #: The pointed locks that its fringe ends in, each as the angles of its root and tip from the
-    #: front, the height it reaches down to, and its width in degrees. Empty keeps the mesh's own.
+    #: front, the height it reaches down to, and its width in degrees. A fifth value, ``"cut"``,
+    #: ends it in a straight cut instead of a point. One that reaches below the eyes hangs beside
+    #: them. Empty keeps the mesh's own.
     points: tuple = ()
-    #: Cut those locks straight across instead of to a point.
-    blunt: bool = False
 
     def but(self, **changes) -> HairStyle:
         """The same style with some changes."""
@@ -874,9 +874,10 @@ _CLIPS = {"long": (47, 48), "loose": (41, 42, 43), "bob": (41, 42, 43), "fluffy"
 
 _FRINGES = {
     "straight": (
-        (-45, -57, -0.2, 17), (47, 59, -0.24, 17), (-33, -42, 0.05, 19), (37, 45, 0.02, 17),
-        (-20, -26, 0.13, 17), (25, 31, 0.1, 15), (-10, -13, 0.03, 10), (13, 17, 0.12, 17),
-        (0, 0, 0.08, 15), (6, 6, -0.02, 6),
+        (-50, -61, -1.5, 15), (52, 63, -1.35, 15), (-44, -53, -0.95, 9), (45, 55, -1.05, 8),
+        (-36, -45, 0.0, 14), (39, 47, -0.04, 13), (-27, -34, 0.13, 15, "cut"),
+        (29, 36, 0.12, 14, "cut"), (-15, -20, 0.09, 13, "cut"), (18, 23, 0.14, 13, "cut"),
+        (-7, -9, -0.03, 11), (9, 13, 0.04, 11), (1, 3, -0.06, 11),
     ),
     "long": (
         (-44, -60, -0.1, 24), (46, 62, -0.16, 24), (-30, -40, 0.12, 27), (33, 45, 0.08, 25),
@@ -928,7 +929,7 @@ def _styles() -> dict[str, HairStyle]:
         "bob": drawn["loose"], "ponytail": drawn["tied"], "buns": drawn["tied"],
         "fluffy": drawn["loose"], "cat": drawn["loose"].but(points=()),
     }  # fmt: skip
-    straight = drawn["long"].but(points=_FRINGES["straight"], blunt=True)
+    straight = drawn["long"].but(points=_FRINGES["straight"])
     more = {
         name: style.but(mesh=_MESHES.get(name, name), without=_CLIPS.get(name, ()))
         for name, style in more.items()

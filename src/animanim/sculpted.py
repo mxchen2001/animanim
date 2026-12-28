@@ -108,9 +108,19 @@ class SculptedParts:
                     amount = amount * np.clip((q[at, 1:2] - under) / 0.06 + 1, 0, 1)
                 q[at] += by * amount
         mouth = q[first:last].mean(0)
-        q[:, 1] += face.nose_level * np.exp(-(((q[:, 1] + 0.55) / 0.2) ** 2 + (q[:, 0] / 0.2) ** 2))
+        by_nose = np.exp(-(((q[:, 1] + 0.55) / 0.2) ** 2 + (q[:, 0] / 0.2) ** 2))
+        # The lips stay shut below it.
+        q[:, 1] += face.nose_level * by_nose * np.clip((q[:, 1] - mouth[1] - 0.03) / 0.09, 0, 1)
+        first, _ = mesh.marks["nose"]
+        tip = q[first + 1 : first + 3].mean(0)
+        by_nose = np.exp(-((q[:, 0] / 0.13) ** 2) - ((q[:, 1] - tip[1]) / 0.13) ** 2)
+        q[:, 2] += 0.16 * (face.nose_tip - 1) * by_nose * (q[:, 2] > 0.4)
         by_mouth = np.exp(-(((q[:, 0]) / 0.32) ** 4 + ((q[:, 1] - mouth[1]) / 0.3) ** 4))
         wide = self.mouth_shape.width * face.mouth * 1.25
+        # An open mouth that doesn't smile is narrower, or it would be a slit.
+        gape = np.clip(3 * (max(self.mouth_open, 0) + 0.75 * max(self.talk, 0)), 0, 1)
+        broad = 0.5 if self.design.head == "sharp" else 0.3  # The sharp head opens it wider.
+        wide *= 1 - broad * gape * (1 - np.clip(self.smile, 0, 1))
         q[:, 0] *= 1 + (wide - 1) * by_mouth * (q[:, 2] > 0.4)
         # The corners of a smile go up further than the mesh takes them.
         curl = np.clip(self.smile, -1, 1) * face.mouth_curve * 0.05
@@ -120,6 +130,10 @@ class SculptedParts:
         for side in (0, 1):
             self._shape_eye(q, side)
         self._shape_ears(q)
+        # Full cheeks bulge out beside the mouth, and the front of the face stays as it is.
+        x, y = np.abs(q[:, 0]), q[:, 1]
+        round_ = np.exp(-(((y + 0.78) / 0.26) ** 2)) * np.clip((x - 0.12) / 0.3, 0, 1)
+        q[:, 0] += np.sign(q[:, 0]) * 0.1 * face.cheeks * round_ * (q[:, 2] > -0.2)
         low, jaw = np.clip((-0.05 - q[:, 1]) / 0.25, 0, 1), face.jaw
         q[:, 0] *= face.width * (1 + (jaw - 1) * low)
         q[:, 1] = self._chin(q[:, 1])
@@ -255,11 +269,15 @@ class SculptedParts:
         face = self.face
         cx, cy, cz, wide, tall, bend = self.solid.marks[f"iris {side}"]
         out = 1 if side else -1
-        cx = (cx + out * 0.45 * (face.eye_spacing - 1)) * face.width
+        cx += out * (0.45 * (face.eye_spacing - 1) + 0.42 * face.eye_width * face.iris_out)
+        cx *= face.width
         size = self.iris_size * face.iris * self.design.iris * self.eye_shape.iris
-        w, h = wide * size * 1.12 * face.eye_width, tall * size * 1.16 * self._eye_tall
+        w, h = (
+            wide * size * 1.12 * face.eye_width,
+            tall * size * 1.16 * self._eye_tall * face.iris_tall,
+        )
         # The iris lies on the curve of the eye, so it narrows as the head turns.
-        flat = np.array([1.0, 0.0, -out * bend / wide * 0.6])
+        flat = np.array([1.0, 0.0, -out * bend / wide * 0.75])
         return np.array([cx, cy + face.eye_level, cz]), w, h, flat / np.linalg.norm(flat)
 
     def _clear_irises(self, mesh, x, y, z):
@@ -354,11 +372,11 @@ class SculptedParts:
             return []
         out, size = [], self.face.width
         sway = self.hair_sway * 0.05
-        for root, tip, low, wide in style.points:
+        for root, tip, low, wide, *cut in style.points:
             t = np.linspace(0, 1, 9)
             y = 0.9 + (low - 0.9) * t
             half = wide / 2 * (1 - t**2.2) * (0.8 + 0.5 * t)
-            if style.blunt:  # The last point is the middle of a straight cut.
+            if cut:  # The last point is the middle of a straight cut.
                 t[-2], t[-1] = 1.0, 1.0
                 y = 0.9 + (low - 0.9) * t
                 half = wide / 2 * np.append(0.84 + 0.26 * t[:-1] - 0.16 * t[:-1] ** 6, 0)
@@ -370,16 +388,35 @@ class SculptedParts:
                 continue
             for edge in (down, up):
                 edge[:, 0] += sway * t**2
-            if style.blunt:  # No two locks are cut at quite the same angle.
+            if cut:  # No two locks are cut at quite the same angle.
                 slant = 0.05 * (_chance(int(100 + root)) - 0.5)
                 down[-2, 1] += slant
                 up[-2, 1] -= slant
-            out.append(self._over_irises(np.concatenate([down, up[-2::-1]])))
+            clear = self._beside_irises if low < -0.5 else self._over_irises
+            out.append(clear(np.concatenate([down, up[-2::-1]])))
         return out
 
     def _on_forehead(self, angle, y, size) -> np.ndarray:
         x, y, _ = self.view.project(*_forehead(angle, self._chin(y), size))
         return np.stack([x, y], axis=1)
+
+    def _beside_irises(self, p: np.ndarray) -> np.ndarray:
+        """Move a lock that hangs past the eyes away from the irises, towards its own side."""
+        for side in (0, 1):
+            middle, w, h, flat = self._iris_place(side)
+            ex, ey, ez = self.view.project(*middle)
+            if ez < -0.3:
+                continue
+            w = abs(self.view.project(*flat)[0]) * w + 0.09 * abs(self.gaze_x) + 0.1
+            if self._turned > 30 and (side > 0) == (self.view.sin > 0):
+                w += 0.12
+            level = _near(p[:, 1], ey - h - 0.1, ey + h + 0.1, 0.5)
+            hang = p[level > 0.99] if (level > 0.99).any() else p
+            away = np.sign(hang[:, 0].mean() - ex) or 1.0
+            short = w - (away * (hang[:, 0] - ex)).min()
+            if short > 0:
+                p[:, 0] += away * short * level
+        return p
 
     def _over_irises(self, p: np.ndarray) -> np.ndarray:
         """Shorten a lock that would hang in front of an iris."""
@@ -402,7 +439,8 @@ class SculptedParts:
         """Lay the locks over the hair, the middle ones last."""
         for p in sorted(locks, key=lambda p: -abs(p[len(p) // 2, 0])):
             tip = len(p) // 2
-            sharp = {0, tip, len(p) - 1} | ({tip - 1, tip + 1} if self.fringe.blunt else set())
+            cut = abs(p[tip, 1] - (p[tip - 1, 1] + p[tip + 1, 1]) / 2) < 0.014
+            sharp = {0, tip, len(p) - 1} | ({tip - 1, tip + 1} if cut else set())
             corners = [Corner(*q) if i in sharp else tuple(q)
                        for i, q in enumerate(p)]  # fmt: skip
             path = Path.smooth(corners, closed=True)
@@ -420,7 +458,7 @@ class SculptedParts:
             self.head.attach(shape)
             for edge, start in ((p[: tip + 1], 2), (p[tip:][::-1], 4)):
                 line = edge[start:]
-                if self.fringe.blunt:
+                if cut:
                     line = [*line[:-2], Corner(*line[-2]), line[-1]]
                 line = Path.smooth(line)
                 self.head.attach(Shape(line, stroke=self.line, stroke_width=0.036, taper="lock"))
@@ -474,6 +512,25 @@ class SculptedParts:
             look = {"stroke": self.line, "stroke_width": 0.017 * self.detail, "taper": "both"}
             shape.attach(Shape(path, **look))
 
+    def _loose_hairs(self, hair) -> list[Shape]:
+        """Single hairs that stand a little off the outline, on long and loose hair."""
+        if not self.detail or self.hair_style.cropped or self.hair_style.ragged:
+            return []
+        out = []
+        for piece in hair:
+            for lock, lines in piece["locks"]:
+                chance = _chance(11 * lock.strand + 5)
+                if chance > 0.5 or lock.reach > -1.0:
+                    continue
+                line = lines[2][:, :2].copy()
+                way = 1 if line[-1, 0] > 0 else -1
+                t = np.linspace(0, 1, len(line))
+                line[:, 0] += way * (0.03 + 0.14 * chance) * np.sin(np.pi * t**0.8) ** 1.5
+                line[:, 0] += way * 0.05 * chance * t**3
+                look = {"stroke": self.hair, "stroke_width": 0.022, "taper": "both"}
+                out.append(Shape(Path.smooth(line), inked=False, **look))
+        return out
+
     def _draw_far_hair(self, hair):
         if not any(piece["far"].any() for piece in hair):
             return
@@ -485,6 +542,7 @@ class SculptedParts:
         dark = Path.smooth([(-0.75, 0), (0.95, 0), (1.05, -1.6), (0.6, -3.2), (-0.6, -1.9)], True)
         shape.attach(Shape(dark, fill=self.hair_shade, role="shade"))
         self._attach_strokes(shape, sheet, strand, hair, "far")
+        self.back_hair.attach(*self._loose_hairs(hair))
         self.back_hair.attach(shape, self._hair_lines(sheet, strand, edge))
 
     def _draw_near_hair(self, hair):
@@ -696,6 +754,12 @@ class SculptedParts:
             (a, b), (g, h) = _pairs(head, axis), _pairs(hidden, axis)
             edges.append((a != b) & ~(g | h))
         jumps = _jumps(depth, head & ~_grown(inner, 1) & (depth > -8), step)
+        if self._turned < 52 and self._marks["nose"]:  # Its own stroke draws the nose.
+            x, y = self._marks["nose"][2]
+            across = np.abs(sheet.left + np.arange(sheet.shape[1]) / DETAIL - x) < 0.16
+            level = np.abs(sheet.top - np.arange(sheet.shape[0]) / DETAIL - y) < 0.2
+            by_nose = level[:, None] & across
+            jumps = [e & ~by_nose[: e.shape[0], : e.shape[1]] for e in jumps]
         out = Group()
         for lines, least, loose, taper in (
             (edges, 0.16, 0.012, "pen"),
@@ -720,6 +784,9 @@ class SculptedParts:
         nearest = np.abs(columns - here) <= np.abs(columns - others)
         near = (columns > reach[0]) & (columns < reach[1]) & nearest
         open_ = open_ & near
+        far = out * self.view.sin > 0
+        if far and self._turned > 50 and np.ptp(across) < 0.28:  # It is behind the nose.
+            return
         if open_.sum() < 260:  # Closed, or out of sight but for a sliver.
             lashes = sheet.loops(_even((kinds == LASH) & near, 2), 1.2, 40)
             eyes.attach(Shape(outline(lashes, 0.008)[0], fill=self.line, role="ink"))
@@ -835,7 +902,11 @@ class SculptedParts:
                 dot = [(x + side * 0.035 * narrow, y - 0.02), (x + side * 0.08 * narrow, y)]
                 skin.attach(self._ink(dot, 0.022, stroke=ink))
             return
-        skin.attach(self._ink(points[1:].tolist(), 0.026 * size, stroke=ink))
+        line = points[1:]
+        if self._turned > 15:  # The tip in outline: down the far side of the bridge, and under it.
+            line = np.array([points[0], points[1], points[2], points[3], points[4]])
+            line[0] += 0.6 * (points[0] - points[1])
+        skin.attach(self._ink(line.tolist(), 0.022 * size, stroke=ink))
         if self.detail:  # The light on the bridge of the nose, on the side of the light.
             x, y = points[0]
             spark = Path.ellipse(0.022, 0.05, (x - 0.03, y + 0.035))
@@ -846,7 +917,7 @@ class SculptedParts:
         inside = np.isin(kinds, (MOUTH, TONGUE, TEETH))
         points, seen = self._mark("mouth")
         self._marks["mouth"] = points[[0, len(points) // 2, -1]].tolist()
-        if inside.sum() > 60:
+        if inside.sum() > 60 and max(self.mouth_open, self.talk) > 0:
             gap = Shape(sheet.trace(inside, 1.5), fill="#8c2f43", stroke=self.line,
                         stroke_width=0.024, clip=True)  # fmt: skip
             left, low, right, top = gap.path.bounds()

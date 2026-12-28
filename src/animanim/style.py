@@ -165,6 +165,8 @@ class Face:
     width: float = 1.0
     chin: float = 1.0
     jaw: float = 1.0
+    #: How full the cheeks are beside the mouth. 0 runs straight from the ear to the chin.
+    cheeks: float = 0.0
     #: How far the line of the jaw stops short of the ear when the head turns, from 0 to 1.
     open_jaw: float = 0.0
     #: The body: 0 is slim, for a large head, and 1 has natural proportions.
@@ -180,6 +182,11 @@ class Face:
     #: Moves the eyes up or down, in head units.
     eye_level: float = 0.0
     iris: float = 1.0
+    #: How tall the irises are for their width. Tall ones reach under the upper lid.
+    iris_tall: float = 1.0
+    #: Moves the irises away from the nose, as a part of the width of an eye. Eyes that look cross
+    #: need more, and eyes that look past the viewer less.
+    iris_out: float = 0.0
     #: The size of the white glints in the eyes. 0 removes them.
     glint: float = 1.0
     #: Draw the iris as a flat disc with a dark ring instead of a glowing one.
@@ -195,6 +202,8 @@ class Face:
     nose: float = 1.0
     #: Moves the nose up or down, in head units.
     nose_level: float = 0.0
+    #: How far the tip of the nose stands out, which shows from the side.
+    nose_tip: float = 1.0
     #: Draw the nose as two nostrils instead of one stroke.
     nostrils: bool = False
     #: Draw blushes as pen strokes instead of a soft glow.

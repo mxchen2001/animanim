@@ -37,6 +37,7 @@ from .character import EXPRESSIONS, Character, Design
 from .color import Gradient, color, mix_color
 from .config import FRAME_HEIGHT, Config
 from .effects import Flash, FocusLines, Shake, SpeedLines
+from .faces import FACES, FacePreset
 from .geometry import Corner, Path
 from .hair import HAIR, HairStyle
 from .parts import (
@@ -77,6 +78,7 @@ __all__ = [
     "BROWS",
     "EARS",
     "EYES",
+    "FACES",
     "HAIR",
     "HEADS",
     "MOUTHS",
@@ -84,6 +86,7 @@ __all__ = [
     "BrowShape",
     "EarShape",
     "EyeShape",
+    "FacePreset",
     "HairStyle",
     "MouthShape",
     "Style",

@@ -236,6 +236,7 @@ def nearest(ours: dict, corpus: dict) -> list[tuple[float, str]]:
 
 def tune(design, style, corpus, angles=(0, 45), rounds: int = 8) -> dict[str, float]:
     """The values of ``Face`` that bring a style closest to the middle of the corpus."""
+    design = as_drawn(design)
     face = design.face or style.face
     names = list(KNOBS)
     low, high = np.array(list(KNOBS.values())).T
@@ -329,7 +330,7 @@ def main():
     args = parser.parse_args()
 
     path, _, name = args.character.rpartition(":")
-    design = runpy.run_path(path)[name]
+    design = as_drawn(runpy.run_path(path)[name])
     style = getattr(styles, args.style.upper().replace("-", "_"))
     corpus = ranges(load(args.extra, args.like), 1 if args.like else ENOUGH)
     ours = drawn(design, style)

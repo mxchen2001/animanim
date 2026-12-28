@@ -239,6 +239,7 @@ def _looks(design: Design) -> str:
     def name(part) -> str:
         return part if isinstance(part, str) else ""
 
+    design = design.settled()
     hair = "no hair" if design.hair_style == "none" else (
         f"{name(design.hair_style)} {design.hair} hair")  # fmt: skip
     parts = [hair, f"{name(design.eye_shape)} {design.eyes} eyes", f"{design.skin} skin",

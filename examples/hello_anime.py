@@ -5,10 +5,9 @@ animanim examples/hello_anime.py HelloAnime -q m
 
 from animanim import *
 
-HANA = Design()
-REN = Design(
-    hair="#d9803f", eyes="#3fa06a", hair_style="short", collar="#7a2f3f", scarf="#f0c34a"
-)  # fmt: skip
+HANA = Design(face="gentle")
+REN = Design(face="cool", hair="#d9803f", eyes="#3fa06a", hair_style="short", collar="#7a2f3f",
+             scarf="#f0c34a")  # fmt: skip
 
 
 class HelloAnime(Scene):

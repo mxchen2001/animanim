@@ -52,6 +52,8 @@ class Light:
     strength: float = 0.9
     ambient: str | None = None
     amount: float = 0.35
+    #: How far a soft glow of the same colour spreads in from the bright edge.
+    spill: float = 0.0
 
 
 @dataclass
@@ -343,18 +345,23 @@ class Cel:
         if light.ambient is not None:
             wash = mix_color("white", light.ambient, light.amount)
             canvas.drawColor(to_skia(palette.paint(wash)), skia.BlendMode.kModulate)
-        if light.width <= 0 or light.strength <= 0:
-            return
         # The edge is the shape of the cel, less the same shape moved away from the light.
         a = math.radians(light.angle)
-        over = skia.Paint(BlendMode=skia.BlendMode.kSrcATop, Alphaf=min(light.strength, 1))
-        canvas.saveLayer(None, over)
-        canvas.drawColor(to_skia(palette.paint(color(light.tint))))
-        canvas.saveLayer(None, skia.Paint(BlendMode=skia.BlendMode.kDstOut))
-        canvas.translate(-light.width * math.cos(a), -light.width * math.sin(a))
-        self.draw(canvas, brush)
-        canvas.restore()
-        canvas.restore()
+        for wide, strength, soft in ((light.spill, light.strength * 0.26, light.spill * 0.45),
+                                     (light.width, light.strength, 0)):  # fmt: skip
+            if wide <= 0 or strength <= 0:
+                continue
+            over = skia.Paint(BlendMode=skia.BlendMode.kSrcATop, Alphaf=min(strength, 1))
+            canvas.saveLayer(None, over)
+            canvas.drawColor(to_skia(palette.paint(color(light.tint))))
+            cut = skia.Paint(BlendMode=skia.BlendMode.kDstOut)
+            if soft:
+                cut.setImageFilter(skia.ImageFilters.Blur(soft, soft))
+            canvas.saveLayer(None, cut)
+            canvas.translate(-wide * math.cos(a), -wide * math.sin(a))
+            self.draw(canvas, brush)
+            canvas.restore()
+            canvas.restore()
 
     def draw(self, canvas: skia.Canvas, brush: Brush) -> None:
         """Draw in local space. A subclass draws itself, then calls ``draw_children``."""

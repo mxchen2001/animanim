@@ -165,6 +165,30 @@ styles can redraw them.
 with all three. `idle()` adds breathing, blinking and hair that follows the wind and lags behind
 movement.
 
+### Faces
+
+![Seven faces at three angles](docs/faces.png)
+
+`face` picks a whole face: a head, eyes and proportions that suit each other. It works on top of
+any art style, and every part can still be changed.
+
+```python
+Design(face="cool")
+Design(face="cool", eye_shape="narrow")
+```
+
+The faces are `gentle` (what you get if you name none), `bright`, `playful`, `kind`, `calm`, `cool`
+and `earnest`. They come from [search_faces.py](tools/search_faces.py), which scores a face at seven
+angles by how its proportions compare with those of drawn anime faces. It built 4,800 faces, fitted
+curves through their measures, and used those to score a grid of 134 million combinations of eye
+size, iris, mouth, nose, cheeks and more. The best ones were then adjusted by eye. To find more, or to score the ones there
+are:
+
+```console
+$ python tools/search_faces.py -o found.json --picture found.png
+$ python tools/search_faces.py --check
+```
+
 ### Any angle
 
 ![Sixteen angles of one character](docs/turnaround.png)
@@ -262,6 +286,7 @@ The head is built from separate parts, and any combination works:
 | `head` | `soft`, `sharp`, or `drawn` for the one made of curves |
 | `hair_style` | `long`, `short`, `messy`, `loose` (also `bob`), `tied` (also `ponytail`), `buns`, `fluffy`, `cat`, `none` |
 | `fringe` | the fringe of any hair style, or `none`. Left out, the hair keeps its own |
+| `face` | `gentle`, `bright`, `playful`, `kind`, `calm`, `cool`, `earnest` |
 | `eye_shape` | `round`, `wide`, `almond`, `narrow`, `upturned`, `droopy`, `sleepy` |
 | `brow_shape` | `soft`, `straight`, `arched`, `angled`, `thick`, `short`, `none` |
 | `nose_shape` | `line`, `dots`, `none`. Left out, the art style decides |
@@ -289,7 +314,7 @@ comes from, and washes the whole figure in the colour of the air:
 hero.lit(Light("#ffd9a0", angle=165, ambient="#f0a08c"))  # A low sun on the left.
 ```
 
-Any other cel takes the same light as `cel.light = Light(...)`. `City(light=..., haze=...)`,
+`spill` lets the light glow softly past that edge. Any other cel takes the same light as `cel.light = Light(...)`. `City(light=..., haze=...)`,
 `Cloud(rim=..., light=165)` and `Town(light=..., sun=-1)` catch it too.
 
 `Town` is a city in three dimensions, seen from a roof. Its buildings are boxes at real distances,

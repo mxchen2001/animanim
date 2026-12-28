@@ -17,6 +17,7 @@ from .body import BodyParts, body_frame
 from .cel import Group, Light, Shape
 from .color import color, mix_color
 from .drawing import moved_by, to_side, width_of
+from .faces import FACES, FacePreset
 from .geometry import Corner, Path
 from .hair import HAIR, HairParts, HairStyle
 from .head import HeadParts
@@ -36,7 +37,7 @@ from .parts import (
 from .rig import Rig
 from .sculpted import SculptedParts
 from .solid import View
-from .style import Face
+from .style import Face, Style
 
 C = Corner
 
@@ -55,16 +56,18 @@ class Design:
     top: str = "#f7f7fb"
     collar: str = "#34406e"
     scarf: str = "#e0475a"
-    #: "soft" or "sharp" are sculpted in 3D. "drawn" is made of curves.
-    head: str = "soft"
+    #: "soft" or "sharp" are sculpted in 3D. "drawn" is made of curves. ``None`` leaves it to the
+    #: face.
+    head: str | None = None
     #: "long", "short", "messy", "loose", "bob", "tied", "ponytail", "buns", "fluffy", "cat" or
     #: "none".
     hair_style: str | HairStyle = "long"
     #: The hair around the face, from another hair style. ``None`` keeps the one it comes with, and
     #: "none" leaves the forehead bare.
     fringe: str | HairStyle | None = None
-    #: "round", "wide", "almond", "narrow", "upturned", "droopy" or "sleepy".
-    eye_shape: str | EyeShape = "round"
+    #: "round", "wide", "almond", "narrow", "upturned", "droopy" or "sleepy". ``None`` leaves it to
+    #: the face.
+    eye_shape: str | EyeShape | None = None
     #: "soft", "straight", "arched", "angled", "thick", "short" or "none".
     brow_shape: str | BrowShape = "soft"
     #: "line", "dots" or "none". ``None`` leaves it to the art style.
@@ -80,19 +83,40 @@ class Design:
     lids: float = 1.0  # How far the eyes are open at rest.
     #: How broad the shoulders and chest are. About 0.93 is slight and 1.05 is broad.
     shoulders: float = 1.0
-    #: Proportions for this character, instead of the ones in the art style.
-    face: Face | None = None
+    #: "gentle", "bright", "playful", "kind", "calm", "cool" or "earnest": a head, eyes and
+    #: proportions that suit each other, on top of the art style. A ``Face`` is used instead of the
+    #: proportions of the style, and ``None`` keeps those as they are.
+    face: str | Face | None = "gentle"
 
     def __post_init__(self):
         for name, table in _TABLES.items():
             if (value := getattr(self, name)) is not None:
                 pick(name.replace("_", " "), value, table)
+        pick("face", self.face, FACES)
         if self.outfit not in ("sailor", "shirt"):
             raise ValueError(f"unknown outfit {self.outfit!r}, use 'sailor' or 'shirt'")
 
     def but(self, **changes) -> Design:
         """The same design with some changes."""
         return replace(self, **changes)
+
+    def settled(self) -> Design:
+        """The design with the head and eyes that its face brings, where it names no others."""
+        face = pick("face", self.face, FACES)
+        whole = isinstance(face, FacePreset)
+        return replace(
+            self,
+            head=self.head or (face.head if whole else "soft"),
+            eye_shape=self.eye_shape or (face.eye_shape if whole else "round"),
+        )
+
+    def proportions(self, style: Style) -> Face:
+        """The proportions of the face in an art style."""
+        face = pick("face", self.face, FACES)
+        if isinstance(face, FacePreset):
+            # A drawn head has its own proportions.
+            return style.face if self.head == "drawn" else face.on(style.face)
+        return face or style.face
 
 
 #: Where the names in a design are looked up.
@@ -157,8 +181,9 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
         self.attach(self.back_hair, self.body, self.head)
 
     def _dress(self, design: Design):
-        self.design = d = design
-        self.face = d.face or Face()
+        self._given, self.design = design, design.settled()
+        d = self.design
+        self.face = d.proportions(Style())
         self.line = color(d.line)
         self.skin = color(d.skin)
         self.hair = color(d.hair)
@@ -172,7 +197,7 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
 
     def change(self, **parts) -> Character:
         """Swap parts or colours of the design: ``hero.change(hair_style="short")``."""
-        self._dress(self.design.but(**parts))
+        self._dress(self._given.but(**parts))
         return self
 
     # Acting
@@ -233,7 +258,7 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
     # Drawing
 
     def pose(self, style):
-        self.face, self.detail = self.design.face or style.face, style.detail
+        self.face, self.detail = self.design.proportions(style), style.detail
         self.fine_shine = style.shading.fine_shine
         self.nose_shape = self.design.nose_shape or ("dots" if self.face.nostrils else "line")
         self.skin_shade = mix_color(self.design.skin, "#e58f94", 0.42)
