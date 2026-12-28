@@ -293,7 +293,7 @@ class Character(Rig):
             y += 0.03 + 0.7 * self._cheat("lift")
             wide = float(np.interp(turned, _EYES["turned"], _EYES[name]))
             beside = (abs(outline[:, 1] - y) < 0.3 * face.eye_height) & (outline[:, 0] > 0)
-            edge = outline[beside, 0].min(initial=2.0) - 0.01
+            edge = outline[beside, 0].min(initial=2.0) - 0.03
             if side != front:  # The near eye may move forward once the far one is out of sight.
                 edge += (min(limit, edge) - edge) * (1 - np.clip((turned - _LOST) / 15, 0, 1))
             end = x * front + (outer if side == front else inner) * wide
@@ -745,8 +745,8 @@ class Character(Rig):
     def _pose_head(self):
         head, on, view = self.head, self._on_head, self.view
         self._eyes = self._place_eyes()
-        #: Where the nose, the mouth and each iris were drawn, for tools that measure the face.
-        self._marks = {"nose": [], "mouth": [], "iris": {}}
+        #: Where the nose, mouth, irises and fringe were drawn, for tools that measure the face.
+        self._marks = {"nose": [], "mouth": [], "iris": {}, "hair": []}
         # The lock on the far side hangs behind the face.
         self._far_lock = 0 if abs(view.sin) < 0.3 else (1 if view.sin > 0 else -1)
         if self._far_lock and self.design.hair_style in _LOCKS:
@@ -999,14 +999,18 @@ class Character(Rig):
         face, eyes = self.face, self.design.eyes
         size = self.iris_size * face.iris * self.design.iris
         aside = self._aside(side)
-        x = cx * side - (0.01 + 0.125 * aside * wide) * side + self.gaze_x * 0.09 * (1 - aside / 2)
+        x = cx * side - 0.01 * side + self.gaze_x * 0.09
         y = cy + self.gaze_y * 0.09
         w, h = 0.165 * size * wide * (1 - 0.4 * aside), 0.255 * size * face.eye_height
+        # From the side it touches the front of the eyeball, and stays whole.
+        front = (cx - 0.185 * wide + w + 0.013) * side
+        x += (front + abs(self.gaze_x) * 0.03 * side - x) * aside
 
         def oval(dx, dy, rx, ry, **kwargs):
             return Shape(Path.smooth(on(_circle(x + dx, y + dy, rx, ry)), closed=True), **kwargs)
 
-        (gx, gy) = self._marks["iris"][side] = on([(x, y)])[0]
+        (gx, gy) = on([(x, y)])[0]
+        self._marks["iris"][side] = on(_circle(x, y, w, h))
         dark = mix_color(eyes, "#160d33", 0.62)
         glow = mix_color(eyes, "#f4ffff", 0.55)
         shine = Gradient([dark, eyes, glow], (gx, gy + h * 0.8), (gx, gy - h), stops=[0, 0.5, 1])
@@ -1168,6 +1172,59 @@ class Character(Rig):
         placed = zip(x.tolist(), y.tolist(), sharp, strict=True)
         return self._blow([C(a, b) if c else (a, b) for a, b, c in placed], 0.6, 0.8), root.tolist()
 
+    def _clear_eyes(self, kind: str, points, side: int = 1) -> list:
+        """Move a lock of hair so that it frames the eyes instead of cutting across them."""
+        front = 1 if self.view.sin >= 0 else -1
+        face, xy = self.face, np.array([tuple(p) for p in points])
+        x, y = xy[:, 0] * front, xy[:, 1]
+        eyes = {}
+        for eye in (-1, 1):
+            _, (cx, cy), wide, tall, _ = self._eyes[eye]
+            half, high = 0.25 * face.eye_width * wide, 0.29 * face.eye_height * tall
+            lash = 0.075 * min(face.lashes, 1) * wide
+            ends = sorted(
+                (cx * front - eye * front * half, cx * front + eye * front * (half + lash))
+            )
+            eyes[eye] = *ends, cy, high
+        near, far = eyes[-front], eyes[front]
+        if self._eye_seen(-front) or self._eye_seen(front):
+            level = near[2]
+            along = np.linspace(0, len(x), 8 * len(x), endpoint=False)
+            edge_x, edge_y = (np.interp(along, range(len(v) + 1), [*v, v[0]]) for v in (x, y))
+            if kind == "side":  # The hair beside the face starts where the eye ends.
+                left, right, _, high = eyes[side]
+                out = 1 if side == front else -1
+                end = right if out > 0 else -left
+                beside = abs(edge_y - level) < high
+                if beside.any():
+                    inner, outer = (edge_x * out)[beside].min(), (x * out).max()
+                    push = max(end + 0.02 - inner, 0)
+                    share = np.clip((outer - x * out) / max(outer - inner, 0.1), 0, 1)
+                    x = x + out * push * share * np.clip((0.85 - y) / 0.4, 0, 1)
+            elif kind == "strand":  # A long strand hangs between the eyes.
+                beside = abs(edge_y - level) < near[3] + 0.05
+                if beside.any():
+                    room = near[1] + 0.03, far[0] - 0.03 + max(self._turned - _LOST, 0) * 0.04
+                    a, b = edge_x[beside].min(), edge_x[beside].max()
+                    thin = min(max(room[1] - room[0], 0.1) / (b - a), 1)
+                    middle, half = (a + b) / 2, (b - a) / 2 * thin
+                    goal = min(max(middle, room[0] + half), max(room[1] - half, room[0] + half))
+                    moved = goal + (x - middle) * thin
+                    x = x + (moved - x) * np.clip((level + 0.9 - y) / 0.5, 0, 1)
+            else:  # The fringe ends at the upper lid.
+                for eye, (left, right, cy, high) in eyes.items():
+                    if not self._eye_seen(eye):
+                        continue
+                    away = np.maximum(np.maximum(left - x, x - right), 0)
+                    under = np.clip(1 - away / 0.12, 0, 1)
+                    lid, reach = cy + high - 0.02, 0.4
+                    lowest = y[under > 0].min(initial=lid)
+                    if lowest < lid:
+                        lifted = lid + reach - (lid + reach - y) * reach / (lid + reach - lowest)
+                        y = y + (np.where(y < lid + reach, lifted, y) - y) * under
+        placed = zip((x * front).tolist(), y.tolist(), strict=True)
+        return [C(*q) if isinstance(p, C) else q for p, q in zip(points, placed, strict=True)]
+
     def _drawn_locks(self) -> list:
         """The locks around the face that are in sight: whether each is behind it, and what."""
         out = []
@@ -1175,6 +1232,8 @@ class Character(Rig):
             for side in (-1, 1) if kind == "side" else (1,):
                 far = kind == "side" and side == self._far_lock
                 placed, root = self._hang(kind, points, side, far)
+                if not far and placed:
+                    placed = self._clear_eyes(kind, placed, side)
                 if len(placed) > 3 and _across(Path.smooth(placed, closed=True)) > 0.1:
                     out.append((far, kind, placed, root))
         return out
@@ -1184,7 +1243,10 @@ class Character(Rig):
             if behind != far:
                 continue
             fill = mix_color(self.hair, self.hair_shade, 0.5) if far else self.hair
-            self.head.attach(Shape(Path.smooth(points, closed=True), fill=fill))
+            shape = Path.smooth(points, closed=True)
+            if not far:
+                self._marks["hair"].append(shape)
+            self.head.attach(Shape(shape, fill=fill))
             run, edge = [], zip([*points, points[0]], [*root, root[0]], strict=True)
             for point, inside in edge:  # Lines along the edges, but not across the root.
                 if not inside:
@@ -1221,7 +1283,9 @@ class Character(Rig):
         for side in (-1, 1) if style not in _LOCKS else ():
             lock = _side(_SIDE_LOCK[style], side)
             if side != self._far_lock and self.shell.seen(lock, view) > 0.6:
-                self.head.attach(self._side_lock(lock, side))
+                lock = self._side_lock(lock, side)
+                self._marks["hair"].append(lock.path)
+                self.head.attach(lock)
         for lock in locks:
             source = lock
             long = min(p[1] for p in lock) < -0.6
@@ -1235,10 +1299,11 @@ class Character(Rig):
             if self.shell.seen(lock, view, turn=swing) < (0.3 if style == "messy" else 0.62):
                 continue
             lock = self.shell.wrap(lock, view, 0.03, turn=swing)
-            lock = self._blow(lock, 0.6, 0.8)
+            lock = self._clear_eyes("fringe", self._blow(lock, 0.6, 0.8))
             shape = Path.smooth(lock, closed=True)
             if _across(shape) < (0.06 if style == "messy" else 0.34):
                 continue
+            self._marks["hair"].append(shape)
             self.head.attach(Shape(shape, fill=self.hair))
             # The lines fade out towards the roots, so the locks grow out of the crown.
             tip = next(i for i, p in enumerate(lock[1:], 1) if isinstance(p, C))

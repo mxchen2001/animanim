@@ -5,9 +5,9 @@
 Anime departs from real faces on purpose, in the size of the eyes above all, so this doesn't ask
 for a match. It checks what has to stay true for a head to read as one solid, turned head: where
 the nose, mouth and ears sit, how far they move as it turns, how the far eye narrows, how the eye
-looks from the side, and that the edge of the cheek is as smooth as a real one. Lengths are in
-percent of the height from the eyes to the chin. The larger the eyes of a style, the more room it
-gets.
+looks from the side, that nothing cuts into an iris, and that the edge of the cheek is as smooth as
+a real one. Lengths are in percent of the height from the eyes to the chin. The larger the eyes of a
+style, the more room it gets.
 
 The human face is ``human_face.json``, the canonical face mesh of MediaPipe (Apache License 2.0).
 It has no ears, so those follow https://pmc.ncbi.nlm.nih.gov/articles/PMC5550313: the top is level
@@ -125,6 +125,19 @@ def drawn(hero: Character, yaw: float) -> dict[str, float]:
     }
 
 
+def clipped_eyes(hero: Character) -> str:
+    """What cuts into the eyes: the hair, or the edge of the face."""
+    front = 1 if hero.view.sin >= 0 else -1
+    locks = [lock.to_skia() for lock in hero._marks["hair"]]
+    for iris in hero._marks["iris"].values():
+        if any(lock.contains(x, y) for lock in locks for x, y in iris):
+            return "hair covers an iris"
+        x, y = np.array(iris).T
+        if (x * front > hero._edge(y)).any():
+            return "an iris crosses the edge of the face"
+    return ""
+
+
 def check(design, style, angles=ANGLES) -> tuple[dict, list[str]]:
     """Every measure at every angle as ``(human, drawn)``, and what lies too far apart."""
     room = 1 if style.face.nostrils else max(2 * style.face.eye_height, 1.5)
@@ -151,9 +164,11 @@ def check(design, style, angles=ANGLES) -> tuple[dict, list[str]]:
             hero._marks["nose"][0][1]
         ):
             problems.append(f"part of the nose lies outside the face at {yaw}°")
+        if covered := clipped_eyes(hero):
+            problems.append(f"{covered} at {yaw}°")
         if yaw > 80:  # The lids meet at the back, and the iris is at the front of the eyeball.
             back, front = measure(hero, yaw)["near"]
-            where = (front - hero._marks["iris"][-1][0]) / (front - back)
+            where = (front - np.mean(hero._marks["iris"][-1], axis=0)[0]) / (front - back)
             if where > 0.35:
                 problems.append(f"the iris is {where:.0%} of the way back at {yaw}°, not in front")
     return table, problems

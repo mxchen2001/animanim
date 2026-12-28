@@ -26,4 +26,18 @@ def test_the_iris_is_at_the_front_of_an_eye_seen_from_the_side():
     hero = Character().turn_to(90)
     hero.prepare(styles.CINEMATIC)
     back, front = check_anatomy.measure(hero, 90)["near"]
-    assert hero._marks["iris"][-1][0] > back + 0.65 * (front - back)
+    assert sum(x for x, _ in hero._marks["iris"][-1]) / len(
+        hero._marks["iris"][-1]
+    ) > back + 0.65 * (front - back)
+
+
+@pytest.mark.parametrize("hair", ["long", "short", "messy", "loose", "tied"])
+@pytest.mark.parametrize("name", ["modern", "retro", "chibi", "cinematic"])
+def test_nothing_cuts_into_the_eyes(hair, name):
+    clipped = {}
+    for yaw in (-90, -76, -58, -40, -20, 0, 28, 50, 64, 84):
+        hero = Character(Design(hair_style=hair)).turn_to(yaw)
+        hero.prepare(styles.STYLES[name])
+        if found := check_anatomy.clipped_eyes(hero):
+            clipped[yaw] = found
+    assert not clipped
