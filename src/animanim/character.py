@@ -1367,6 +1367,19 @@ class Character(Rig):
             shine.attach(Shape(band, fill=self.hair_light, role="light"))
         for line in self._spike_lines:
             self.head.attach(self._ink(self._blow(line, 0.6), 0.03, "end"))
+        for angle, top, low in _STREAKS.get(style, ()):
+            angle += math.copysign(np.interp(self._turned, *_LOCK_TURNS["side"]), angle)
+            a, y = math.radians(angle), np.linspace(top, low, 5)
+            if math.cos(a - view.center) > 0.3:
+                edges = []
+                for wide in (0, 0.09):  # Widest in the middle, and pointed at both ends.
+                    around = a + wide * np.sin(np.linspace(0, math.pi, 5))
+                    px, py, _ = view.project(*self.shell.at(around, y, 0.02))
+                    edges.append(list(zip(px.tolist(), py.tolist(), strict=True)))
+                left, right = edges
+                blade = [C(*left[0]), *left[1:-1], C(*left[-1]), *right[-2:0:-1]]
+                blade = Path.smooth(self._blow(blade, 0.6, 0.8), closed=True)
+                self.head.attach(Shape(blade, fill=self.hair_shade, role="shade"))
         for strand in _STRANDS[style]:
             if self.shell.seen(strand, view) > 0.6:
                 self.head.attach(self._ink(self._blow(on(strand), 0.6), 0.024))
@@ -1742,6 +1755,10 @@ _FALLS = {
     "short": [(a, 0.8, 0.1) for a in (140, 180, 220)],
 }
 
+# Dark streaks on the side locks, which move with them.
+_STREAKS = {"tied": [(66, 0.8, -0.3), (-84, 0.7, -0.35)]}
+_STREAKS["loose"] = _STREAKS["tied"]
+
 _SIDE_LOCK = {
     "long": [C(0.86, 0.7), (1.12, 0.3), (1.14, -0.5), (1.1, -1.2), C(1.0, -1.9), (0.92, -1.3),
              (0.9, -0.5), (0.86, 0.1)],
@@ -1762,11 +1779,19 @@ def _spiky(tips, top: float = 0.9) -> list:
         out = [C(start, top), C(start, 0.66 if start == parting else part[0][1] + 0.3)]
         for i, (angle, y) in enumerate(part):
             after = part[i + 1] if i + 1 < len(part) else (2 * end - angle, y)
-            gap, half = (angle + after[0]) / 2, min((after[0] - angle) / 2, 5)
-            rise = 0.66 if gap == parting else max(y, after[1]) + 0.2 + 0.25 * _uneven(i + 3)
-            bend = 0 if gap == parting else 3 * max(-1, min(gap / 40, 1))
-            out += [(angle - 0.4 * half, y + 0.13), C(angle, y),
-                    (angle + 0.36 * half, y + 0.15), C(gap - bend, rise)]  # fmt: skip
+            gap, sweep = (angle + after[0]) / 2, np.clip(angle / 30, -1, 1).item()
+            # Two or three strands make a clump, with a deep gap between clumps.
+            rise = 0.15 + 0.08 * _uneven(i) if (i + 1) % 3 else 0.34 + 0.2 * _uneven(i + 3)
+            root = (gap - 7 * sweep, max(y, after[1]) + rise)
+            if gap == parting:
+                root = gap, 0.66
+            # Both edges bow outwards, so that each strand is a curved blade.
+            for (x, high), bow in ((out[-1], 1.6), (root, 1.0)):
+                middle = angle + 0.45 * (x - angle) + bow * sweep, y + 0.4 * (high - y)
+                out.append(middle)
+                if bow > 1:
+                    out.append(C(angle, y))
+            out.append(C(*root))
         out += [C(end, top), *((a, top) for a in np.linspace(end, start, 7)[1:-1].tolist())]
         sheets.append(("fringe", out))
     return sheets
