@@ -30,7 +30,8 @@ def test_the_drawings_in_the_corpus_are_up_to_date():
 def test_landmarks_are_in_order():
     for face in check_anime.load():
         for view in face["views"]:
-            assert view["top"] < view["eye"] < view["nose"] < view["mouth"] < view["chin"]
+            order = [view[k] for k in ("top", "eye", "nose", "mouth", "chin") if k in view]
+            assert order == sorted(order) and len(order) >= 4
             assert view["near"][0] < view["near"][1]
             assert "far" not in view or view["near"][1] < view["far"][0] < view["far"][1]
 

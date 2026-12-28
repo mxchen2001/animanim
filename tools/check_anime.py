@@ -65,7 +65,8 @@ def measures(view: dict) -> dict[str, float]:
     def middle(pair):
         return (pair[0] + pair[1]) / 2
 
-    found["nose height"] = (view["nose"] - eye) / size
+    if "nose" in view:
+        found["nose height"] = (view["nose"] - eye) / size
     found["mouth height"] = (view["mouth"] - eye) / size
     found["near eye width"] = width(view["near"])
     if "lids" in view:
