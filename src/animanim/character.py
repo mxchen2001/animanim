@@ -1160,14 +1160,19 @@ class Character(Rig):
         angle = np.radians(angle)
         angle += 2 * math.pi * round((view.center - angle.mean()) / (2 * math.pi))
         left, right = self.shell.visible(y, view)
+        bare = False
         if (
             kind == "fringe"
         ):  # Seen edge-on, the tips would crowd into a dark band, so they even out.
             low = y < 0.7
             level = np.convolve(np.where(low, y, 0.0), np.ones(13) / 13, "same")
-            flat = 0.85 * np.clip((0.55 - np.cos(angle - view.center)) / 0.35, 0, 1)
+            bare = self.design.hair_style == "short" and turned > 60  # No tufts cover its edge.
+            flat = (1.0 if bare else 0.85) * np.clip(
+                (0.55 - np.cos(angle - view.center)) / 0.35, 0, 1
+            )
             y = np.where(low, y + (level - 0.24 - y) * flat, y)
-            joined |= flat > (0.6 if turned < 95 else 0.15)
+            if not bare:
+                joined |= flat > (0.6 if turned < 95 else 0.15)
         seen = (angle > left) & (angle < right)
         if not seen.any() or (kind == "lock" and turned > 75 and seen.mean() < 0.4):
             return [], []
@@ -1180,8 +1185,9 @@ class Character(Rig):
             elif seen[i - 1]:  # Follow the edge of the head to where the lock comes back.
                 back = next(m for m in range(1, n + 1) if seen[(i + m) % n])
                 rows = np.linspace(y[i - 1], y[(i + back) % n], 6)
+                hidden = kind == "fringe" and not bare
                 edges = self.shell.visible(rows, view)[0 if angle[i] <= left[i] else 1]
-                run += [(a, b, q in (0, 5), b > 0.8 or kind == "fringe") for q, (a, b) in
+                run += [(a, b, q in (0, 5), b > 0.8 or hidden) for q, (a, b) in
                         enumerate(zip(edges.tolist(), rows.tolist(), strict=True))]  # fmt: skip
         angle, y, sharp, root = (np.array(v) for v in zip(*run, strict=True))
         x, y, _ = view.project(*self.shell.at(angle, y, 0.02))
