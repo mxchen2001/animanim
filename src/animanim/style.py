@@ -220,6 +220,9 @@ class Style:
     face: Face = field(default_factory=Face)
     #: How many frames each drawing is held for. A scene or an animation can override it.
     on: int = 2
+    #: How strongly the fine drawing shows: the strands in hair, folds in cloth and the texture of
+    #: scenery. 0 leaves it out, for a plain graphic look.
+    detail: float = 1.0
 
     def __post_init__(self):
         if isinstance(self.scenery, dict):

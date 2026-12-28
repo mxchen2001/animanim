@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .body import BodyParts, body_frame
-from .cel import Group, Shape
+from .cel import Group, Light, Shape
 from .color import color, mix_color
 from .drawing import moved_by, to_side, width_of
 from .geometry import Corner, Path
@@ -223,10 +223,17 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
         self.add_updater(live, on=2)
         return self
 
+    def lit(self, light: Light | None) -> Character:
+        """Light the figure from one side. The head, the hair behind it and the body each get
+        their own bright edge."""
+        for part in (self.back_hair, self.body, self.head):
+            part.light = light
+        return self
+
     # Drawing
 
     def pose(self, style):
-        self.face = self.design.face or style.face
+        self.face, self.detail = self.design.face or style.face, style.detail
         self.nose_shape = self.design.nose_shape or ("dots" if self.face.nostrils else "line")
         self.skin_shade = mix_color(self.design.skin, "#e58f94", 0.42)
         if style.shading.skin:

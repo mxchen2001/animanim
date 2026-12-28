@@ -17,7 +17,7 @@ import numpy as np
 import skia
 
 from .brush import Brush
-from .color import paint_value
+from .color import color, mix_color, paint_value, to_skia
 from .config import FRAME_HEIGHT
 from .geometry import TAPERS, Path
 from .style import Style, find_style
@@ -35,6 +35,23 @@ BLEND_MODES = {
     "multiply": skia.BlendMode.kMultiply,
     "add": skia.BlendMode.kPlus,
 }
+
+
+@dataclass(frozen=True)
+class Light:
+    """Light that falls on a cel from one side, such as a low sun behind it.
+
+    ``tint`` colours a bright edge on the side that ``angle`` points to, in degrees: 0 is the right
+    of the screen and 90 is above. ``ambient`` washes over the whole cel, so that it belongs to
+    the scene.
+    """
+
+    tint: str = "#ffe2b0"
+    angle: float = 90
+    width: float = 0.05
+    strength: float = 0.9
+    ambient: str | None = None
+    amount: float = 0.35
 
 
 @dataclass
@@ -84,6 +101,8 @@ class Cel:
         #: Flatten this cel before it meets what is behind it, so that a ``"cast"`` shadow inside
         #: it darkens only this cel.
         self.isolated = False
+        #: Light from one side, as a :class:`Light`.
+        self.light: Light | None = None
         self.updaters: list[Updater] = []
         self.attach(*children)
 
@@ -301,16 +320,37 @@ class Cel:
         self.prepare(brush.style)
         canvas.save()
         canvas.concat(skia_matrix(self.matrix()))
-        blend = brush.blend(self.blend)
-        if self.isolated or self.opacity < 1 or self.blur > 0 or blend != "normal":
+        blend, light = brush.blend(self.blend), self.light if brush.shows("light") else None
+        if light or self.isolated or self.opacity < 1 or self.blur > 0 or blend != "normal":
             paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[blend])
             if self.blur > 0:
                 paint.setImageFilter(skia.ImageFilters.Blur(self.blur, self.blur))
             canvas.saveLayer(None, paint)
             self.draw(canvas, brush)
+            if light:
+                self._draw_light(canvas, brush, light)
             canvas.restore()
         else:
             self.draw(canvas, brush)
+        canvas.restore()
+
+    def _draw_light(self, canvas: skia.Canvas, brush: Brush, light: Light) -> None:
+        """Tint what has been drawn of this cel, and brighten the edges that face the light."""
+        palette = brush.style.palette
+        if light.ambient is not None:
+            wash = mix_color("white", light.ambient, light.amount)
+            canvas.drawColor(to_skia(palette.paint(wash)), skia.BlendMode.kModulate)
+        if light.width <= 0 or light.strength <= 0:
+            return
+        # The edge is the shape of the cel, less the same shape moved away from the light.
+        a = math.radians(light.angle)
+        over = skia.Paint(BlendMode=skia.BlendMode.kSrcATop, Alphaf=min(light.strength, 1))
+        canvas.saveLayer(None, over)
+        canvas.drawColor(to_skia(palette.paint(color(light.tint))))
+        canvas.saveLayer(None, skia.Paint(BlendMode=skia.BlendMode.kDstOut))
+        canvas.translate(-light.width * math.cos(a), -light.width * math.sin(a))
+        self.draw(canvas, brush)
+        canvas.restore()
         canvas.restore()
 
     def draw(self, canvas: skia.Canvas, brush: Brush) -> None:

@@ -18,6 +18,7 @@ from .color import mix_color
 from .drawing import circle_points
 from .geometry import Corner, Path
 from .ink import SPACING, longest_run, outline, strokes, tidy
+from .locks import ACROSS, locks
 from .parts import BROWS, EYES
 from .sculpt import (
     EAR,
@@ -237,9 +238,12 @@ class SculptedParts:
                 mesh.points[corners, 1].mean(1) < -0.5
             )
             behind = behind[mesh.labels] | (nape & (mesh.labels == 0))
+            points = np.stack([x, y, z], axis=1)
             out.append(
                 {
-                    "points": np.stack([x, y, z], axis=1), "mesh": mesh, "lit": normal @ LIGHT,
+                    "points": points, "mesh": mesh,
+                    "locks": [(lock, lock.lines(points)) for lock in locks(mesh.name)], 
+                    "lit": normal @ LIGHT,
                     "rise": normal[:, 1], "near": shown & ~behind,
                     "far": shown & behind,
                 }
@@ -343,6 +347,120 @@ class SculptedParts:
             out.attach(Shape(path, stroke=self.line, stroke_width=width, taper=taper))
         return out
 
+    def _fringe_locks(self) -> list[np.ndarray]:
+        """The pointed locks of the fringe, as outlines that run down one side and up the other."""
+        style = self.fringe
+        if not self.detail or not style.points or not self.hair_style.mesh:
+            return []
+        out, size = [], self.face.width
+        sway = self.hair_sway * 0.05
+        for root, tip, low, wide in style.points:
+            t = np.linspace(0, 1, 9)
+            y = 0.9 + (low - 0.9) * t
+            half = wide / 2 * (1 - t**2.2) * (0.8 + 0.5 * t)
+            middle = root + (tip - root) * t**1.4
+            down, up = (self._on_forehead(middle + s * half, y, size) for s in (-1, 1))
+            front = self.view.project(*_forehead(middle[-4], y[-4], size))[2]
+            if front < -0.1:
+                continue
+            for edge in (down, up):
+                edge[:, 0] += sway * t**2
+            out.append(self._over_irises(np.concatenate([down, up[-2::-1]])))
+        return out
+
+    def _on_forehead(self, angle, y, size) -> np.ndarray:
+        x, y, _ = self.view.project(*_forehead(angle, self._chin(y), size))
+        return np.stack([x, y], axis=1)
+
+    def _over_irises(self, p: np.ndarray) -> np.ndarray:
+        """Shorten a lock that would hang in front of an iris."""
+        top = p[:, 1].max()
+        for side in (0, 1):
+            middle, w, _, flat = self._iris_place(side)
+            ex, ey, ez = self.view.project(*middle)
+            if ez < -0.3:
+                continue
+            w = abs(self.view.project(*flat)[0]) * w + 0.09 * abs(self.gaze_x) + 0.09
+            if self._turned > 30 and (side > 0) == (self.view.sin > 0):
+                w += 0.12  # The far iris is drawn further in, to stay whole.
+            lid = ey + 0.27 * self._eye_tall * max(self.eye_shape.height, 0.8) + 0.04
+            beside = np.abs(p[:, 0] - ex) < w
+            if beside.any() and (low := p[beside, 1].min()) < lid:
+                p[:, 1] = top - (top - p[:, 1]) * (top - lid) / (top - low)
+        return p
+
+    def _draw_fringe(self, locks, dark: Path):
+        """Lay the locks over the hair, the middle ones last."""
+        for p in sorted(locks, key=lambda p: -abs(p[len(p) // 2, 0])):
+            tip = len(p) // 2
+            corners = [Corner(*q) if i in (0, tip, len(p) - 1) else tuple(q)
+                       for i, q in enumerate(p)]  # fmt: skip
+            path = Path.smooth(corners, closed=True)
+            self._marks["hair"].append(path)
+            shape = Shape(path, fill=self.hair, clip=True)
+            shape.attach(Shape(dark, fill=self.hair_shade, role="shade"))
+            # A darker side sets each lock apart from the next.
+            t = np.linspace(0, 1, tip + 1)[:, None]
+            inner = p[: tip + 1] + (p[tip:][::-1] - p[: tip + 1]) * 0.42 * np.clip(
+                3 * t - 0.6, 0, 1
+            )
+            side = [Corner(*p[3]), *p[4:tip], Corner(*p[tip]), *inner[4:tip][::-1]]
+            tone = mix_color(self.hair, self.hair_shade, 0.6)
+            shape.attach(Shape(Path.smooth(side, closed=True), fill=tone, role="shade"))
+            self.head.attach(shape)
+            for edge, start in ((p[: tip + 1], 2), (p[tip:][::-1], 4)):
+                line = Path.smooth(edge[start:])
+                self.head.attach(Shape(line, stroke=self.line, stroke_width=0.036, taper="lock"))
+
+    def _fringe_labels(self, hair) -> list[int]:
+        """The numbers on the sheet of the strands that end on the forehead."""
+        out, first = [], 1
+        for piece in hair:
+            mesh = piece["mesh"]
+            short = _is_fringe(mesh) & (mesh.lowest > -0.4)
+            out += (np.flatnonzero(short) + first).tolist()
+            first += len(mesh.middles)
+        return out
+
+    def _hair_strokes(self, sheet: Sheet, strand, hair, which: str) -> tuple[list, list]:
+        """Lines along the locks: thin ink lines, and broader ones in the colour of the shade."""
+        rim, first = _grown(strand == 0, int(0.05 * DETAIL)), 1
+        ink, tone = [], []
+        for piece in hair:
+            for lock, lines in piece["locks"]:
+                for k, line in enumerate(lines):
+                    vary = _chance(7 * lock.strand + k)
+                    if abs(ACROSS[k]) > 0.9 or vary > 0.85:
+                        continue
+                    on = (sheet.at(strand, line) == lock.strand + first) & ~sheet.at(rim, line)
+                    begin, end = longest_run(on)
+                    if end - begin < 4:
+                        continue
+                    # Each line covers its own part of the lock.
+                    part = end - begin
+                    begin += int(part * 0.45 * _chance(3 * lock.strand + k))
+                    end -= int(part * 0.3 * _chance(5 * lock.strand + k))
+                    if end - begin < 4:
+                        continue
+                    way = np.diff(line[begin:end, :2], axis=0)
+                    if np.linalg.norm(way.sum(0)) < 0.93 * np.linalg.norm(way, axis=1).sum():
+                        continue  # Hair that curls up at its root would leave a squiggle.
+                    (ink if vary < 0.38 else tone).append(Path.smooth(line[begin:end, :2]))
+            first += len(piece["mesh"].middles)
+        return ink, tone
+
+    def _attach_strokes(self, shape: Shape, sheet: Sheet, strand, hair, which: str):
+        if not self.detail:
+            return
+        ink, tone = self._hair_strokes(sheet, strand, hair, which)
+        dark = mix_color(self.hair, self.hair_shade, 0.6)
+        for path in tone:
+            look = {"stroke": dark, "stroke_width": 0.05 * self.detail, "taper": "both"}
+            shape.attach(Shape(path, role="shade", inked=False, **look))
+        for path in ink:
+            look = {"stroke": self.line, "stroke_width": 0.017 * self.detail, "taper": "both"}
+            shape.attach(Shape(path, **look))
+
     def _draw_far_hair(self, hair):
         if not any(piece["far"].any() for piece in hair):
             return
@@ -353,6 +471,7 @@ class SculptedParts:
         # What hangs behind the neck is in shadow.
         dark = Path.smooth([(-0.75, 0), (0.95, 0), (1.05, -1.6), (0.6, -3.2), (-0.6, -1.9)], True)
         shape.attach(Shape(dark, fill=self.hair_shade, role="shade"))
+        self._attach_strokes(shape, sheet, strand, hair, "far")
         self.back_hair.attach(shape, self._hair_lines(sheet, strand, edge))
 
     def _draw_near_hair(self, hair):
@@ -367,8 +486,11 @@ class SculptedParts:
         shape = Shape(path, fill=self.hair, clip=True)
         dark = _even(shown & (lit < 0.05), 6)
         shape.attach(Shape(_flat(sheet, dark, 90), fill=self.hair_shade, role="shade"))
-        shape.attach(Shape(self._shine(), fill=self.hair_light, role="light"))
+        self._attach_strokes(shape, sheet, strand, hair, "near")
         self.head.attach(shape, self._hair_lines(sheet, strand, edge))
+        self._draw_fringe(self._locks, _flat(sheet, dark, 90))
+        shine = Shape(self._shine(), fill=self.hair_light, role="light")
+        self.head.attach(Shape(path, shine, clip=True))
         if self.design.ahoge and not any(piece["mesh"].tufts.any() for piece in hair):
             self._pose_ahoge(0.06)
 
@@ -445,6 +567,13 @@ class SculptedParts:
             bare_scalp = (near[1] == 0) & (kinds == SKIN) & (deep < line) & ~gaps
             for values, own in zip(near[1:], (SCALP, lit, high / 1.5), strict=True):
                 values[bare_scalp] = np.broadcast_to(own, values.shape)[bare_scalp]
+        self._locks = self._fringe_locks()
+        if self._locks:  # The drawn locks take the place of the ends of the fringe.
+            tips = [lock[len(lock) // 2, 0] for lock in self._locks]
+            across = near[0].left + np.arange(near[0].shape[1]) / DETAIL
+            ends = (across > min(tips) + 0.08) & (across < max(tips) - 0.08)
+            ends = ends & (kinds == SKIN) & (high < self._chin(0.56)) & (deep > 0.35)
+            near[1][ends & np.isin(near[1], self._fringe_labels(hair))] = 0
         head = kinds >= 0
         hair_shown = near[1] > 0
         if hair_shown.any():  # Hair that passes behind the face, so that no gap shows.
@@ -456,6 +585,8 @@ class SculptedParts:
         self._marks["face"] = [skin.path]
         shade = lit < np.where(kinds == EAR, 0.3, -0.2)
         over = hair_shown & head
+        for lock in self._locks:
+            over |= _filled(sheet, Path.smooth(lock, closed=True)) & head
         fall = self.face.fringe_shadow * 0.12
         down, aside = int(fall * DETAIL), int(fall * 0.35 * DETAIL)
         if over.any() and down:
@@ -670,6 +801,10 @@ class SculptedParts:
                 skin.attach(self._ink(dot, 0.022, stroke=ink))
             return
         skin.attach(self._ink(points[1:].tolist(), 0.026 * size, stroke=ink))
+        if self.detail:  # The light on the bridge of the nose, on the side of the light.
+            x, y = points[0]
+            spark = Path.ellipse(0.022, 0.05, (x - 0.03, y + 0.035))
+            skin.attach(Shape(spark, fill="#fffaf4", role="light"))
 
     def _draw_mouth(self, skin: Shape, sheet: Sheet, kinds):
         shape = self.mouth_shape
@@ -687,13 +822,24 @@ class SculptedParts:
                 upper = inside & ~_moved(inside, int(0.17 * tall * DETAIL), 0)
                 gap.attach(Shape(sheet.trace(upper, 1.5, 8), fill="#fffdfb"))
             skin.attach(gap)
+            if self.detail:
+                self._draw_lip(skin, x, low - 0.055, wide * 0.4)
             return
         run = points[seen]
         if len(run) > 2:
             skin.attach(self._ink(run.tolist(), 0.032 * shape.weight))
+            if self.detail and not shape.lip:
+                x, y = run[len(run) // 2]
+                self._draw_lip(skin, x, y - 0.085, np.ptp(run[:, 0]) * 0.32)
             if shape.lip:
                 low = run[len(run) // 4 : -(len(run) // 4) or None] - (0, 0.09 * shape.lip)
                 skin.attach(self._ink(low.tolist(), 0.024))
+
+    def _draw_lip(self, skin: Shape, x: float, y: float, wide: float):
+        """The soft shadow under the lower lip."""
+        curve = Path.smooth([(x - wide / 2, y + 0.006), (x, y - 0.006), (x + wide / 2, y + 0.006)])
+        look = {"stroke": self.skin_shade, "stroke_width": 0.03, "taper": "both"}
+        skin.attach(Shape(curve, role="shade", inked=False, **look))
 
     def _draw_brows(self):
         shape, plain, face = self.brow_shape, BROWS["soft"], self.face
@@ -733,6 +879,17 @@ def _is_fringe(mesh) -> np.ndarray:
     """The strands that hang in front of the face."""
     x, _, z = mesh.middles.T
     return (z > 0.45) & (np.abs(x) < 0.8)
+
+
+def _chance(seed: int) -> float:
+    """A number from 0 to 1 that is always the same for a seed."""
+    return (np.sin(seed * 12.9898 + 4.1) * 43758.5453) % 1.0
+
+
+def _forehead(angle, y, size: float) -> tuple:
+    """A place on the hair over the forehead, by its angle from the front in degrees."""
+    a, bulge = np.radians(angle), np.sqrt(1 - np.clip((y - 0.1) / 1.7, -1, 1) ** 2)
+    return 1.0 * size * np.sin(a) * bulge, y, 1.1 * np.cos(a) * bulge
 
 
 def _pairs(values: np.ndarray, axis: int) -> tuple[np.ndarray, np.ndarray]:

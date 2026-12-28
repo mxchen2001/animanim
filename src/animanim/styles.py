@@ -56,6 +56,7 @@ POSTER = Style(
     finish=Finish(texture=0.18),
     face=Face(glint=1.2, lashes=1.2),
     on=3,
+    detail=0,
 )  # fmt: skip
 
 #: Super-deformed: a huge head, big eyes and thick, friendly lines.

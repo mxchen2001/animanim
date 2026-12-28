@@ -100,6 +100,7 @@ class HairMesh(Mesh):
     """Hair made of strands. ``labels`` holds the strand of each triangle."""
 
     def __init__(self, name: str):
+        self.name = name
         data = np.load(FOLDER / f"hair_{name}.npz")
         faces = data["faces"].astype(np.int64)
         self.strands = data["strands"].astype(int)

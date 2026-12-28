@@ -92,7 +92,7 @@ $ animanim duel.py Duel --style watercolor
 ```
 
 The presets are `modern` (the default), `retro`, `manga`, `watercolor`, `sketch`, `poster`, `chibi`
-and `cinematic`. A style is plain data in seven parts:
+and `cinematic`. A style is plain data in eight parts:
 
 | Part | Controls |
 | --- | --- |
@@ -102,6 +102,7 @@ and `cinematic`. A style is plain data in seven parts:
 | `scenery` | A second palette for backgrounds only, so that characters stand out from them |
 | `finish` | Paper, watercolour wash, film grain, bloom, vignette, halftone |
 | `face` | Proportions: eyes, chin, head size, lashes, nose, mouth |
+| `detail` | How much fine drawing there is: strands and locks of hair, folds in clothes. 0 turns it off |
 | `on` | How many frames each drawing is held for |
 
 To encode a style of your own, start from the nearest preset and change what differs:
@@ -279,6 +280,18 @@ The shapes are plain data in [parts.py](src/animanim/parts.py) and [hair.py](src
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.
 
+### Light and scenery
+
+`lit` puts a figure into the light of the scene. It draws a bright edge on the side that the light
+comes from, and washes the whole figure in the colour of the air:
+
+```python
+hero.lit(Light("#ffd9a0", angle=165, ambient="#f0a08c"))  # A low sun on the left.
+```
+
+Any other cel takes the same light as `cel.light = Light(...)`. `City(light=..., haze=...)`,
+`Cloud(rim=..., light=165)` and `Railing(light=...)` catch it too.
+
 ## Finishing a shot with an AI model
 
 An AI video model can draw more detail than this library, but it does not remember who is in a
@@ -299,7 +312,8 @@ animanim examples/ai_finish.py Rooftop -q m --guides media/rooftop
 | `prompt.txt` | instructions made from the scene's docstring and the designs |
 | `shot.json` | the designs, and where the camera and every character are at each frame |
 
-All videos match frame for frame. animanim only writes these files. It does not send them anywhere.
+A model redraws what it is shown, so detail in the scene is what keeps its drawing consistent. All
+videos match frame for frame. animanim only writes these files. It does not send them anywhere.
 `animanim.guides.export(MyScene, "folder")` does the same from Python.
 
 ## Development

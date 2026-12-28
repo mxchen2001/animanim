@@ -174,9 +174,35 @@ class BodyParts:
                 continue
             self.body.attach(Shape(path, stroke=self.line, stroke_width=ink * 0.8, taper="both"))
 
+    def _pose_folds(self, ink: float):
+        """Collarbones, and the creases that cloth falls into from the shoulders and armpits."""
+        shade = mix_color(self.design.top, "#8a86c4", 0.35)
+        for side in (-1, 1):
+            bone = to_side([(0.08, -1.8), (0.2, -1.74), (0.34, -1.66)], side)
+            if path := self._wear(bone, closed=False):
+                look = {"stroke": mix_color(self.skin_shade, self.line, 0.25), "taper": "both"}
+                self.body.attach(Shape(path, stroke_width=0.024, inked=False, role="shade", **look))
+            broad = [
+                [C(1.02, -2.72), (0.84, -2.98), C(0.6, -3.5), (0.8, -3.2)],
+                [C(1.0, -3.2), (0.86, -3.5), C(0.72, -4.1), (0.9, -3.7)],
+                [C(0.3, -3.5), (0.34, -4.0), C(0.46, -4.8), (0.26, -4.1)],
+            ]
+            for fold in broad:
+                if path := self._wear(to_side(fold, side)):
+                    self.body.attach(Shape(path, fill=shade, role="shade"))
+            for fold in (
+                [(1.0, -2.66), (0.82, -2.86), (0.68, -3.2)],
+                [(0.98, -3.0), (0.84, -3.24)],
+            ):
+                if path := self._wear(to_side(fold, side), closed=False):
+                    look = {"stroke": self.line, "stroke_width": ink * 0.7, "taper": "end"}
+                    self.body.attach(Shape(path, **look))
+
     def _pose_sailor(self, ink: float):
         """A sailor collar with a stripe, and a scarf tied at the front."""
         d = self.design
+        if self.detail:
+            self._pose_folds(ink)
         line = {"stroke": self.line, "stroke_width": ink}
 
         def flap(points, stripe, back=False):
@@ -196,6 +222,13 @@ class BodyParts:
                       (0.45, -2.62), C(0, -2.95), C(0.34, -2.1)]  # fmt: skip
             stripe = [C(1.02, -1.98), (0.9, -2.24), C(0.8, -2.4), (0.4, -2.5), C(0.05, -2.78)]
             flap(to_side(collar, side), to_side(stripe, side))
+        if self.detail:  # The edge of the collar throws a thin shadow, and has a seam.
+            for side in (-1, 1):
+                seam = [C(0.42, -1.62), (0.4, -2.0), C(0.07, -2.66)]
+                if path := self._wear(to_side(seam, side), closed=False):
+                    tone = mix_color(d.collar, "white", 0.16)
+                    look = {"stroke": tone, "stroke_width": 0.018, "inked": False}
+                    self.body.attach(Shape(path, **look))
         scarf_shade = mix_color(d.scarf, "#4a1040", 0.35)
         flutter = self.hair_sway * 0.1
         for side in (-1, 1):

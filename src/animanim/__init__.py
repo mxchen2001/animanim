@@ -28,6 +28,7 @@ from .cel import (
     Ellipse,
     Group,
     Image,
+    Light,
     Polygon,
     Rect,
     Shape,
@@ -63,7 +64,7 @@ from .rates import (
 )
 from .rig import Rig
 from .scene import Scene
-from .scenery import City, Cloud, Hills, Petals, Sky, Sun
+from .scenery import City, Cloud, Hills, Petals, Railing, Sky, Sun
 from .solid import Solid, View
 from .style import Face, Finish, Line, Palette, Shading, Style
 from .text import Subtitle, Text
@@ -121,11 +122,13 @@ __all__ = [
     "Group",
     "Hills",
     "Image",
+    "Light",
     "Morph",
     "Path",
     "Petals",
     "Polygon",
     "PopIn",
+    "Railing",
     "Rect",
     "Rig",
     "Scene",

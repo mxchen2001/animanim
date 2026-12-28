@@ -51,6 +51,9 @@ class HairStyle:
     # The sculpted hair
     mesh: str = ""  # a file in ``meshes``, which sculpted heads wear instead of all the above
     without: tuple = ()  # strands of it to leave out
+    #: The pointed locks that its fringe ends in, each as the angles of its root and tip from the
+    #: front, the height it reaches down to, and its width in degrees. Empty keeps the mesh's own.
+    points: tuple = ()
 
     def but(self, **changes) -> HairStyle:
         """The same style with some changes."""
@@ -867,6 +870,22 @@ _MESHES = {
 #: Hair clips in the models, which look like stray locks in the colour of the hair.
 _CLIPS = {"long": (47, 48), "loose": (41, 42, 43), "bob": (41, 42, 43), "fluffy": (53, 65)}
 
+_FRINGES = {
+    "long": (
+        (-44, -60, -0.1, 24), (46, 62, -0.16, 24), (-30, -40, 0.12, 27), (33, 45, 0.08, 25),
+        (-17, -26, 0.2, 23), (21, 29, 0.17, 25), (-6, -10, 0.02, 24), (9, 9, -0.06, 20),
+    ),
+    "loose": (
+        (-42, -60, -0.02, 25), (48, 62, -0.24, 23), (-26, -46, 0.1, 28), (36, 51, 0.02, 24),
+        (-10, -29, 0.16, 28), (24, 38, 0.16, 24), (4, -11, 0.06, 26), (15, 19, 0.04, 22),
+    ),
+    "tied": (
+        (-44, -59, -0.08, 23), (46, 60, -0.1, 23), (-32, -42, 0.16, 24), (34, 44, 0.14, 24),
+        (-20, -27, 0.2, 22), (22, 29, 0.2, 22), (-9, -13, 0.08, 21), (11, 15, 0.04, 21),
+        (1, 0, -0.04, 19),
+    ),
+}  # fmt: skip
+
 
 def _styles() -> dict[str, HairStyle]:
     traits = {
@@ -892,6 +911,7 @@ def _styles() -> dict[str, HairStyle]:
             streaks=tuple(_STREAKS.get(name, ())),
             mesh=_MESHES[name],
             without=_CLIPS.get(name, ()),
+            points=_FRINGES.get(name, ()),
             **changes,
         )
         for name, changes in traits.items()
@@ -899,7 +919,7 @@ def _styles() -> dict[str, HairStyle]:
     # A drawn head wears the nearest style that has been drawn.
     more = {
         "bob": drawn["loose"], "ponytail": drawn["tied"], "buns": drawn["tied"],
-        "fluffy": drawn["loose"], "cat": drawn["loose"],
+        "fluffy": drawn["loose"], "cat": drawn["loose"].but(points=()),
     }  # fmt: skip
     more = {
         name: style.but(mesh=_MESHES.get(name, name), without=_CLIPS.get(name, ()))

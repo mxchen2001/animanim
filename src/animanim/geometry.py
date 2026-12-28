@@ -207,6 +207,7 @@ TAPERS = {
     "start": lambda s: s**0.7,
     "end": lambda s: np.clip(1 - s, 0, 1) ** 0.7,
     "tips": lambda s: np.clip(np.minimum(s, 1 - s) * 9, 0.12, 1) ** 0.6,
+    "lock": lambda s: np.interp(s, [0, 0.45, 0.8, 1], [0, 0.6, 1, 0.4]),
     "pen": lambda s: 0.5 + 0.5 * np.clip(np.minimum(s, 1 - s) * 5, 0, 1) ** 0.7,
 }
 
