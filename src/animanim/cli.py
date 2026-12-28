@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .config import QUALITIES
+from .guides import export
 from .scene import Scene
 from .style import Style, find_style
 from .styles import STYLES
@@ -54,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fps", type=int, help="frames per second (default: 24)")
     parser.add_argument("-s", "--still", action="store_true", help="save only the last frame")
     parser.add_argument("-o", "--output", type=Path, help="output file, for a single scene")
+    parser.add_argument("--guides", type=Path, metavar="FOLDER",
+                        help="also save guides for an AI model to draw from")  # fmt: skip
     parser.add_argument("-p", "--preview", action="store_true", help="open the result")
     args = parser.parse_args(argv)
 
@@ -82,6 +85,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.fps <= 0:
             parser.error("--fps must be positive")
         config = replace(config, fps=args.fps)
+    if args.guides:
+        for name in names:
+            folder = args.guides if len(names) == 1 else args.guides / name
+            for path in export(found[name], folder, config, style).values():
+                print(path)
+        return 0
     for name in names:
         scene = found[name](config)
         if style is not None:

@@ -53,6 +53,21 @@ class Brush:
             curves.append(points + np.stack(shift, axis=-1) * line.wobble / 2)
         return Path(curves, path.closed)
 
+    def blend(self, mode: str) -> str:
+        """How a cel that asks for this blend mode is laid over the others."""
+        return mode
+
+    # Pictures
+
+    def draw_image(self, canvas: skia.Canvas, graded, target: skia.Rect) -> None:
+        """Paint a picture. ``graded`` returns it in the colours of a palette."""
+        self._draw_picture(canvas, graded(self.style.palette), target, skia.Paint(AntiAlias=True))
+
+    @staticmethod
+    def _draw_picture(canvas, image: skia.Image, target: skia.Rect, paint: skia.Paint) -> None:
+        sampling = skia.SamplingOptions(skia.CubicResampler.Mitchell())
+        canvas.drawImageRect(image, target, sampling, paint)
+
     # Fills
 
     def draw_fill(self, canvas: skia.Canvas, outline: skia.Path, fill, role: str) -> None:

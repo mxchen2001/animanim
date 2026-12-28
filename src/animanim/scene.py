@@ -49,6 +49,9 @@ class Scene:
         self._finisher = Finisher(self.config)
         self._still: tuple[list, skia.Image] | None = None
         self._writer: VideoWriter | None = None
+        #: Called with the scene, the frame number, whether the picture changed and how many
+        #: frames it lasts, each time a picture has been drawn for the video.
+        self.watchers: list = []
 
     def construct(self) -> None:
         """Describe the scene here."""
@@ -154,6 +157,8 @@ class Scene:
         if changed or redrawn:  # A held drawing reuses the last picture.
             self._draw(moving, frame)
         self._writer.write(self._pixels, repeat)
+        for watch in self.watchers:
+            watch(self, frame, changed or redrawn, repeat)
 
     def _draw(self, moving: set[int], frame: int) -> None:
         canvas = self._surface.getCanvas()

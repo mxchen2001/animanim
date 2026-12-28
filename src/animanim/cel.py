@@ -301,8 +301,9 @@ class Cel:
         self.prepare(brush.style)
         canvas.save()
         canvas.concat(skia_matrix(self.matrix()))
-        if self.isolated or self.opacity < 1 or self.blur > 0 or self.blend != "normal":
-            paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[self.blend])
+        blend = brush.blend(self.blend)
+        if self.isolated or self.opacity < 1 or self.blur > 0 or blend != "normal":
+            paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[blend])
             if self.blur > 0:
                 paint.setImageFilter(skia.ImageFilters.Blur(self.blur, self.blur))
             canvas.saveLayer(None, paint)
@@ -456,7 +457,7 @@ class Image(Cel):
         duplicate.__dict__.update(copy.deepcopy(self.__dict__, memo))
         return duplicate
 
-    def _in(self, palette) -> skia.Image:
+    def graded(self, palette) -> skia.Image:
         """The picture in a style's colours."""
         if palette not in self._graded:
             pixels = self.image.toarray(colorType=skia.kRGBA_8888_ColorType) / 255.0
@@ -474,10 +475,7 @@ class Image(Cel):
         canvas.save()
         canvas.scale(1, -1)  # Image rows run downwards.
         target = skia.Rect.MakeLTRB(left, bottom, right, top)
-        sampling = skia.SamplingOptions(skia.CubicResampler.Mitchell())
-        canvas.drawImageRect(
-            self._in(brush.style.palette), target, sampling, skia.Paint(AntiAlias=True)
-        )
+        brush.draw_image(canvas, self.graded, target)
         canvas.restore()
         self.draw_children(canvas, brush)
 

@@ -279,6 +279,29 @@ The shapes are plain data in [parts.py](src/animanim/parts.py) and [hair.py](src
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.
 
+## Finishing a shot with an AI model
+
+An AI video model can draw more detail than this library, but it does not remember who is in a
+scene, where they stand or when they move. A scene does. `--guides` renders a scene together with
+everything a model needs to finish it without changing it:
+
+```bash
+animanim examples/ai_finish.py Rooftop -q m --guides media/rooftop
+```
+
+| File | What it holds |
+| --- | --- |
+| `color.mp4` | the shot as it normally looks |
+| `flat.mp4` | flat colours, without shadows, light or grain |
+| `lines.mp4` | only the ink lines, black on white |
+| `depth.mp4` | how near each cel is, from black (far) to white (near) |
+| `character-1.png` | the character from four sides and with four expressions |
+| `prompt.txt` | instructions made from the scene's docstring and the designs |
+| `shot.json` | the designs, and where the camera and every character are at each frame |
+
+All videos match frame for frame. animanim only writes these files. It does not send them anywhere.
+`animanim.guides.export(MyScene, "folder")` does the same from Python.
+
 ## Development
 
 ```console
