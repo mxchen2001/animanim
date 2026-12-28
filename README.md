@@ -180,6 +180,10 @@ The head, hair and body are `Solid` shapes, each given by three curves: half of 
 the front and back edges of the side view. The outline is worked out from the solid, and the eyes,
 mouth, fringe and clothes are drawn once from the front and laid on its surface. Every expression,
 art style and design therefore works at every angle, and turns are smooth.
+
+The finished frame matters more than the solid, so the drawing cheats the way an illustrator does.
+The table `_CHEATS` in [character.py](src/animanim/character.py) sharpens the nose in profile, keeps
+the far eye wide for longer, and swings the fringe round to cover the brow.
 [examples/turnaround.py](examples/turnaround.py) draws the sheet above.
 
 `Design` changes the look:
@@ -188,7 +192,7 @@ art style and design therefore works at every angle, and turns are smooth.
 ren = Character(Design(hair="#d9803f", eyes="#3fa06a", hair_style="short", scarf="#f0c34a"))
 ```
 
-`hair_style` is `long`, `short`, `messy` or `loose`, and `outfit` is `sailor` or `shirt`.
+`hair_style` is `long`, `short`, `messy`, `loose` or `tied`, and `outfit` is `sailor` or `shirt`.
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.
 

@@ -80,15 +80,16 @@ class Solid:
         return middle - (middle - left) % TAU, middle + (right - middle) % TAU
 
     def wrap(self, points, view: View, lift: float = 0, back: bool = False,
-             shift: float = 0, hide: bool = True) -> list:  # fmt: skip
+             shift: float = 0, hide: bool = True, turn: float = 0) -> list:  # fmt: skip
         """Lay points drawn on the front view, or on the back view, around the solid.
 
         Points on the far side slide to the edge that hides them, unless ``hide`` is false.
-        ``shift`` moves the points away from the front, by an angle.
+        ``shift`` moves the points away from the front by an angle, and ``turn`` moves them all
+        to the right.
         """
         xy = np.array([tuple(p) for p in points], dtype=float)
         angle = self.angle(xy[:, 0], xy[:, 1])
-        angle = math.pi - angle if back else angle + np.sign(angle) * shift
+        angle = math.pi - angle if back else angle + np.sign(angle) * shift + turn
         if hide:
             angle = self._turned(angle, xy[:, 1], view)[0]
         x, y, _ = view.project(*self.at(angle, xy[:, 1], lift))
@@ -115,11 +116,13 @@ class Solid:
             parts.append([*upper, *reversed(lower)])
         return parts
 
-    def seen(self, points, view: View, back: bool = False) -> float:
+    def seen(self, points, view: View, back: bool = False, turn: float = 0) -> float:
         """The share of the points, from 0 to 1, that :meth:`wrap` would not have to move."""
         xy = np.array([tuple(p) for p in points], dtype=float)
         angle = self.angle(xy[:, 0], xy[:, 1])
-        return float(self._turned(math.pi - angle if back else angle, xy[:, 1], view)[1].mean())
+        return float(
+            self._turned(math.pi - angle if back else angle + turn, xy[:, 1], view)[1].mean()
+        )
 
     def _turned(self, angle, y, view: View) -> tuple:
         left, right = self.visible(y, view)
@@ -217,6 +220,8 @@ def join(paths) -> Path:
     # Skia merges shapes reliably at the size of a drawing in pixels, not in scene units.
     scale = 256
     shapes = [Path([c * scale for c in p.curves], p.closed).to_skia() for p in paths]
+    # A shape whose edge crosses itself can make a whole piece vanish, so clean each one first.
+    shapes = [skia.Simplify(s) or s for s in shapes]
     whole = shapes[0]
     for shape in shapes[1:]:
         whole = skia.Op(whole, shape, skia.kUnion_PathOp) or whole

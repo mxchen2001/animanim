@@ -34,6 +34,10 @@ class SheetKaito(Sheet):
     design = KAITO
 
 
+class SheetTied(Sheet):
+    design = MIO.but(hair_style="tied")
+
+
 class Spin(Scene):
     style = "cinematic"
 

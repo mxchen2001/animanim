@@ -5,7 +5,7 @@ from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk, styles
 from animanim.acting import mouth_shapes
 
 
-@pytest.mark.parametrize("style", ["long", "short", "messy", "loose"])
+@pytest.mark.parametrize("style", ["long", "short", "messy", "loose", "tied"])
 def test_every_expression_draws_differently(config, style):
     pictures = []
     for name in EXPRESSIONS:
@@ -100,7 +100,7 @@ def test_cast_shadow_darkens_one_side_of_the_character_only(config):
 ANGLES = [i * 22.5 for i in range(16)]
 
 
-@pytest.mark.parametrize("style", ["long", "short", "messy", "loose"])
+@pytest.mark.parametrize("style", ["long", "short", "messy", "loose", "tied"])
 def test_every_angle_has_its_own_drawing(config, style):
     looks = set()
     for yaw in ANGLES:
@@ -141,3 +141,32 @@ def test_the_face_is_hidden_from_behind():
     hero.turn_to(90)
     hero.prepare(styles.MODERN)
     assert hero._eye_seen(-1) and not hero._eye_seen(1)
+
+
+def test_the_drawing_bends_the_head_to_suit_the_angle():
+    hero = Character()
+    hero.prepare(styles.CINEMATIC)
+    assert hero._cheat("back") == 0 and hero._cheat("lock") == 0
+    hero.turn_to(-90).prepare(styles.CINEMATIC)
+    assert hero._cheat("near") < 1 < hero._cheat("nose")
+
+
+def test_a_longer_neck_raises_the_head_only():
+    hero = Character()
+    hero.prepare(styles.MODERN)
+    head, body = hero.head.pos[1], hero.body.pos[1]
+    hero.prepare(styles.MODERN.but(face={"neck_length": 0.3}))
+    assert hero.head.pos[1] == pytest.approx(head + 0.3) and hero.body.pos[1] == body
+
+
+def test_no_hair_goes_missing_in_profile(config):
+    """Merging the outlines once dropped the side of the hair at these angles only."""
+
+    def shot(yaw):
+        scene = Scene(config)
+        scene.add(Character().turn_to(yaw))
+        return scene.snapshot().astype(int)
+
+    for yaw in (267, 268):
+        moved = (abs(shot(yaw) - shot(yaw + 2)).max(axis=2) > 60).mean()
+        assert moved < 0.04

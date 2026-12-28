@@ -59,6 +59,8 @@ class Shading:
     highlights: bool = True
     #: What a cast shadow, such as ``Character.cast``, multiplies the colours under it by.
     cast: str = "#c4a3ad"
+    #: What the shadows on skin multiply its colour by. By default they are a warm pink.
+    skin: str | None = None
 
     def __post_init__(self):
         if self.kind not in SHADES:
@@ -159,6 +161,11 @@ class Face:
     head: float = 1.0
     chin: float = 1.0
     jaw: float = 1.0
+    #: The thickness of the neck, and how far it raises the head, in head units.
+    neck: float = 1.0
+    neck_length: float = 0.0
+    #: Draw short pen strokes for the tendons of the neck.
+    neck_lines: bool = False
     eye_width: float = 1.0
     eye_height: float = 1.0
     eye_spacing: float = 1.0
@@ -167,7 +174,11 @@ class Face:
     iris: float = 1.0
     #: The size of the white glints in the eyes. 0 removes them.
     glint: float = 1.0
+    #: Draw the iris as a flat disc with a dark ring instead of a glowing one.
+    flat_iris: bool = False
     lashes: float = 1.0
+    #: Draw short lashes under the eyes.
+    lower_lashes: bool = False
     brows: float = 1.0
     #: Moves the brows up or down, in head units.
     brow_level: float = 0.0
@@ -177,6 +188,10 @@ class Face:
     #: Draw blushes as pen strokes instead of a soft glow.
     blush_lines: bool = False
     mouth: float = 1.0
+    #: How far a smile or a frown bends the mouth.
+    mouth_curve: float = 1.0
+    #: The depth of the shadow that the fringe casts on the forehead.
+    fringe_shadow: float = 1.0
 
 
 @dataclass(frozen=True)
