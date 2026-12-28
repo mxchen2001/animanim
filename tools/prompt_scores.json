@@ -1,0 +1,352 @@
+{
+ "average": {
+  "proportions": 57.5,
+  "colours": 73.1,
+  "shapes": 67.7,
+  "lines": 64.2,
+  "total": 66.1
+ },
+ "own_picture_first": 17,
+ "results": [
+  {
+   "name": "sylvie",
+   "proportions": 49.7,
+   "colours": 78.8,
+   "shapes": 66.8,
+   "lines": 60.0,
+   "total": 64.8,
+   "rank": 1,
+   "unknown": [
+    "pearl"
+   ],
+   "differs": [
+    "mouth / gap: 69, not 103",
+    "face width at eyes: 180, not 147",
+    "brow above eye: 57, not 33",
+    "face width at mouth: 133, not 113",
+    "eye height / width: 78, not 97",
+    "bare skin covers 56%"
+   ]
+  },
+  {
+   "name": "sylvie-turned",
+   "proportions": 74.5,
+   "colours": 78.1,
+   "shapes": 75.0,
+   "lines": 62.5,
+   "total": 73.3,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "colour of the hair at the ends: 24 apart, lightness 52, not 45",
+    "bare skin covers 63%",
+    "mouth from edge: 53, not 63",
+    "far eye / near eye: 68, not 58",
+    "colour of the eyes: 11 apart, lightness 45, not 44",
+    "near eye from edge: 109, not 101"
+   ]
+  },
+  {
+   "name": "eileen",
+   "proportions": 58.5,
+   "colours": 87.2,
+   "shapes": 76.7,
+   "lines": 72.5,
+   "total": 74.4,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "gap / eye width: 117, not 172",
+    "mouth / gap: 69, not 39",
+    "eye height / width: 78, not 96",
+    "gap between eyes: 54, not 70",
+    "bare skin covers 67%",
+    "mouth width: 38, not 27"
+   ]
+  },
+  {
+   "name": "lucy",
+   "proportions": 49.0,
+   "colours": 73.8,
+   "shapes": 76.3,
+   "lines": 66.2,
+   "total": 66.7,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "face width at mouth: 93, not 132",
+    "gap / eye width: 119, not 87",
+    "eye to mouth: 60, not 39",
+    "mouth height: 75, not 56",
+    "brow above eye: 45, not 29",
+    "bare skin covers 64%"
+   ]
+  },
+  {
+   "name": "ai-chan",
+   "proportions": 66.1,
+   "colours": 75.0,
+   "shapes": 74.3,
+   "lines": 72.1,
+   "total": 72.0,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "far eye / near eye: 73, not 94",
+    "colour of the eyes: 22 apart, lightness 48, not 38",
+    "bare skin covers 59%",
+    "iris / eye width: 70, not 79",
+    "mouth from edge: 61, not 70",
+    "nose from edge: 56, not 64"
+   ]
+  },
+  {
+   "name": "icecat",
+   "proportions": 51.1,
+   "colours": 83.8,
+   "shapes": 54.3,
+   "lines": 70.1,
+   "total": 65.5,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "face width at mouth: 96, not 142",
+    "mouth / gap: 87, not 60",
+    "eye to mouth: 55, not 35",
+    "eye height / width: 78, not 96",
+    "bare skin covers 54%",
+    "face width at eyes: 180, not 163"
+   ]
+  },
+  {
+   "name": "camelia-orange",
+   "proportions": 60.1,
+   "colours": 63.3,
+   "shapes": 60.6,
+   "lines": 66.7,
+   "total": 62.5,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "eye height / width: 69, not 89",
+    "eye to mouth: 50, not 32",
+    "bare skin covers 61%",
+    "colour of the hair at the top: 20 apart, lightness 53, not 62",
+    "eye height: 32, not 46",
+    "colour of the hair at the ends: 17 apart, lightness 39, not 33"
+   ]
+  },
+  {
+   "name": "camelia-blonde",
+   "proportions": 48.0,
+   "colours": 81.8,
+   "shapes": 65.2,
+   "lines": 61.8,
+   "total": 65.2,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "mouth / gap: 69, not 20",
+    "brow above eye: 53, not 22",
+    "mouth width: 36, not 12",
+    "eye to mouth: 57, not 40",
+    "bare skin covers 59%",
+    "far eye / near eye: 100, not 84"
+   ]
+  },
+  {
+   "name": "hachi",
+   "proportions": 55.9,
+   "colours": 70.6,
+   "shapes": 55.3,
+   "lines": 53.6,
+   "total": 59.7,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "mouth / gap: 68, not 131",
+    "gap / eye width: 119, not 94",
+    "colour of the hair at the ends: 28 apart, lightness 52, not 74",
+    "bare skin covers 55%",
+    "mouth width: 39, not 56",
+    "gap between eyes: 57, not 43"
+   ]
+  },
+  {
+   "name": "lin",
+   "proportions": 50.4,
+   "colours": 70.7,
+   "shapes": 60.2,
+   "lines": 54.4,
+   "total": 59.7,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "bare skin covers 43%",
+    "colour of the eyes: 20 apart, lightness 42, not 30",
+    "far eye / near eye: 73, not 60",
+    "iris / eye width: 52, not 40",
+    "colour of the hair at the ends: 13 apart, lightness 20, not 9",
+    "colour of the hair at the top: 12 apart, lightness 24, not 14"
+   ]
+  },
+  {
+   "name": "shiny",
+   "proportions": 72.7,
+   "colours": 70.6,
+   "shapes": 73.8,
+   "lines": 68.7,
+   "total": 71.6,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "bare skin covers 64%",
+    "colour of the hair at the ends: 15 apart, lightness 18, not 12",
+    "colour of the eyes: 14 apart, lightness 17, not 5",
+    "far eye / near eye: 82, not 70",
+    "colour of the hair at the top: 11 apart, lightness 23, not 19",
+    "nose from edge: 71, not 64"
+   ]
+  },
+  {
+   "name": "sara",
+   "proportions": 50.9,
+   "colours": 67.5,
+   "shapes": 71.6,
+   "lines": 58.9,
+   "total": 62.7,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "face width at eyes: 180, not 134",
+    "mouth / gap: 69, not 109",
+    "face width at mouth: 133, not 105",
+    "colour of the hair at the ends: 27 apart, lightness 56, not 72",
+    "bare skin covers 55%",
+    "gap / eye width: 117, not 100"
+   ]
+  },
+  {
+   "name": "puck",
+   "proportions": 45.0,
+   "colours": 64.4,
+   "shapes": 69.5,
+   "lines": 58.0,
+   "total": 59.5,
+   "rank": 1,
+   "unknown": [
+    "sharp"
+   ],
+   "differs": [
+    "mouth / gap: 72, not 159",
+    "gap / eye width: 134, not 79",
+    "face width at eyes: 154, not 121",
+    "gap between eyes: 48, not 29",
+    "colour of the eyes: 24 apart, lightness 40, not 47",
+    "eye height / width: 28, not 46"
+   ]
+  },
+  {
+   "name": "bow",
+   "proportions": 72.7,
+   "colours": 57.4,
+   "shapes": 66.4,
+   "lines": 61.9,
+   "total": 64.4,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "colour of the hair at the ends: 43 apart, lightness 63, not 45",
+    "colour of the background: 26 apart, lightness 82, not 99",
+    "colour of the eyes: 23 apart, lightness 44, not 22",
+    "bare skin covers 61%",
+    "far eye / near eye: 74, not 62",
+    "chin from edge: 68, not 80"
+   ]
+  },
+  {
+   "name": "boy",
+   "proportions": 66.6,
+   "colours": 73.6,
+   "shapes": 66.0,
+   "lines": 67.0,
+   "total": 68.6,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "far eye / near eye: 97, not 118",
+    "bare skin covers 59%",
+    "eye height / width: 61, not 75",
+    "colour of the eyes: 15 apart, lightness 56, not 63",
+    "mouth / gap: 68, not 56",
+    "colour of the hair at the top: 14 apart, lightness 67, not 76"
+   ]
+  },
+  {
+   "name": "maid",
+   "proportions": 51.0,
+   "colours": 73.5,
+   "shapes": 59.0,
+   "lines": 59.7,
+   "total": 61.5,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "mouth / gap: 88, not 54",
+    "eye to mouth: 55, not 27",
+    "eye height: 40, not 63",
+    "bare skin covers 49%",
+    "gap between eyes: 49, not 68",
+    "near eye width: 49, not 66"
+   ]
+  },
+  {
+   "name": "rooftop",
+   "proportions": 55.3,
+   "colours": 72.2,
+   "shapes": 80.6,
+   "lines": 78.0,
+   "total": 71.2,
+   "rank": 1,
+   "unknown": [],
+   "differs": [
+    "face width at eyes: 180, not 149",
+    "face width at mouth: 96, not 123",
+    "colour of the background: 29 apart, lightness 28, not 54",
+    "mouth height: 73, not 56",
+    "bare skin covers 65%",
+    "eye height / width: 78, not 64"
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "round": 1,
+   "average": 61.4
+  },
+  {
+   "round": 2,
+   "average": 61.6
+  },
+  {
+   "round": 3,
+   "average": 62.7
+  },
+  {
+   "round": 4,
+   "average": 65.5
+  },
+  {
+   "round": 5,
+   "average": 65.9
+  },
+  {
+   "round": 6,
+   "average": 66.4
+  },
+  {
+   "round": 7,
+   "average": 66.1
+  }
+ ]
+}

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .config import QUALITIES
 from .guides import export
+from .prompt import Prompt
 from .scene import Scene
 from .style import Style, find_style
 from .styles import STYLES
@@ -42,7 +43,7 @@ def open_file(path: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="animanim", description="Render anime scenes to video.")
-    parser.add_argument("file", type=Path, help="Python file that defines scenes")
+    parser.add_argument("file", type=Path, nargs="?", help="Python file that defines scenes")
     parser.add_argument("scenes", nargs="*", help="scenes to render (default: every scene)")
     parser.add_argument(
         "-q",
@@ -51,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         default="h",
         help="l=480p, m=720p, h=1080p (default), k=4K",
     )
+    parser.add_argument("--prompt", help="draw a character from a description, without a file")
     parser.add_argument("--style", help=f"art style: {', '.join(STYLES)}, or a style file (.json)")
     parser.add_argument("--fps", type=int, help="frames per second (default: 24)")
     parser.add_argument("-s", "--still", action="store_true", help="save only the last frame")
@@ -60,9 +62,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-p", "--preview", action="store_true", help="open the result")
     args = parser.parse_args(argv)
 
-    if not args.file.is_file():
+    if args.prompt is not None:
+        if args.file:
+            parser.error("--prompt doesn't go with a file")
+        prompt = Prompt(args.prompt)
+        if prompt.unknown:
+            print(f"words without a meaning here: {', '.join(prompt.unknown)}", file=sys.stderr)
+        found = {"Prompted": prompt.scene_class()}
+    elif args.file is None:
+        parser.error("give a file with scenes, or a description with --prompt")
+    elif not args.file.is_file():
         parser.error(f"no such file: {args.file}")
-    found = load_scenes(args.file)
+    else:
+        found = load_scenes(args.file)
     if not found:
         parser.error(f"{args.file} does not define a Scene")
     missing = [name for name in args.scenes if name not in found]

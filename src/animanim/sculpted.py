@@ -67,7 +67,9 @@ class SculptedParts:
         hair = self._sculpt_hair()
         self._draw_far_hair(hair)
         self._draw_face(hair)
+        self._extras_under_hair()
         self._draw_near_hair(hair)
+        self._extras_over_hair(self._near_outline)
         self._draw_brows()
 
     # The mesh
@@ -220,14 +222,20 @@ class SculptedParts:
             keep = ~own.tufts if not self.design.ahoge else np.ones(len(own.tufts), bool)
             if style.without:
                 keep &= ~np.isin(np.arange(len(keep)), style.without)
-            if fringe is not style:
+            if fringe.mesh != style.mesh:
                 front = _is_fringe(own)
-                keep &= ~front
                 if fringe.mesh:
                     other = hair_mesh(fringe.mesh)
                     clips = np.isin(np.arange(len(other.tufts)), fringe.without)
-                    pieces.append((other, _is_fringe(other) & ~clips))
+                    chosen = _is_fringe(other) & ~clips
+                    # Short hair keeps its own locks at the sides, not long ones.
+                    if other.lowest[chosen].min() < own.lowest[keep].min() - 0.15:
+                        chosen &= other.lowest > -0.5
+                        front &= own.lowest > -0.5
+                    pieces.append((other, chosen))
+                keep &= ~front
             pieces.append((own, keep))
+        self._hair_low = min((float(m.lowest[k].min()) for m, k in pieces if k.any()), default=-1)
         out = []
         for mesh, keep in pieces:
             q = mesh.points.copy()
@@ -372,7 +380,10 @@ class SculptedParts:
             return []
         out, size = [], self.face.width
         sway = self.hair_sway * 0.05
+        short = style is not self.hair_style and self._hair_low > -1.6
         for root, tip, low, wide, *cut in style.points:
+            if short and low < -0.5:  # Short hair has no long locks beside the face.
+                continue
             t = np.linspace(0, 1, 9)
             y = 0.9 + (low - 0.9) * t
             half = wide / 2 * (1 - t**2.2) * (0.8 + 0.5 * t)
@@ -445,15 +456,15 @@ class SculptedParts:
                        for i, q in enumerate(p)]  # fmt: skip
             path = Path.smooth(corners, closed=True)
             self._marks["hair"].append(path)
-            shape = Shape(path, fill=self.hair, clip=True)
-            shape.attach(Shape(dark, fill=self.hair_shade, role="shade"))
+            shape = Shape(path, fill=self._tone(), clip=True)
+            shape.attach(Shape(dark, fill=self._tone(1), role="shade"))
             # A darker side sets each lock apart from the next.
             t = np.linspace(0, 1, tip + 1)[:, None]
             inner = p[: tip + 1] + (p[tip:][::-1] - p[: tip + 1]) * 0.42 * np.clip(
                 3 * t - 0.6, 0, 1
             )
             side = [Corner(*p[3]), *p[4:tip], Corner(*p[tip]), *inner[4:tip][::-1]]
-            tone = mix_color(self.hair, self.hair_shade, 0.6)
+            tone = self._tone(0.6)
             shape.attach(Shape(Path.smooth(side, closed=True), fill=tone, role="shade"))
             self.head.attach(shape)
             for edge, start in ((p[: tip + 1], 2), (p[tip:][::-1], 4)):
@@ -504,7 +515,7 @@ class SculptedParts:
         if not self.detail:
             return
         ink, tone = self._hair_strokes(sheet, strand, hair, which)
-        dark = mix_color(self.hair, self.hair_shade, 0.6)
+        dark = self._tone(0.6)
         for path in tone:
             look = {"stroke": dark, "stroke_width": 0.05 * self.detail, "taper": "both"}
             shape.attach(Shape(path, role="shade", inked=False, **look))
@@ -518,16 +529,17 @@ class SculptedParts:
             return []
         out = []
         for piece in hair:
+            shown = np.unique(piece["mesh"].labels[piece["near"] | piece["far"]])
             for lock, lines in piece["locks"]:
                 chance = _chance(11 * lock.strand + 5)
-                if chance > 0.5 or lock.reach > -1.0:
+                if chance > 0.5 or lock.reach > -1.0 or lock.strand not in shown:
                     continue
                 line = lines[2][:, :2].copy()
                 way = 1 if line[-1, 0] > 0 else -1
                 t = np.linspace(0, 1, len(line))
-                line[:, 0] += way * (0.03 + 0.14 * chance) * np.sin(np.pi * t**0.8) ** 1.5
+                line[:, 0] += way * (0.02 + 0.08 * chance) * np.sin(np.pi * t**0.8) ** 1.5
                 line[:, 0] += way * 0.05 * chance * t**3
-                look = {"stroke": self.hair, "stroke_width": 0.022, "taper": "both"}
+                look = {"stroke": self._tone(), "stroke_width": 0.022, "taper": "both"}
                 out.append(Shape(Path.smooth(line), inked=False, **look))
         return out
 
@@ -535,17 +547,18 @@ class SculptedParts:
         if not any(piece["far"].any() for piece in hair):
             return
         sheet, strand, lit, _ = self._hair_sheet(hair, "far")
-        behind = mix_color(self.hair, self.hair_shade, 0.45)
+        behind = self._tone(0.3)
         path, edge = outline(sheet.loops(_even(strand > 0), 1.5, 60), 0.02)
         shape = Shape(path, fill=behind, clip=True)
         # What hangs behind the neck is in shadow.
         dark = Path.smooth([(-0.75, 0), (0.95, 0), (1.05, -1.6), (0.6, -3.2), (-0.6, -1.9)], True)
-        shape.attach(Shape(dark, fill=self.hair_shade, role="shade"))
+        shape.attach(Shape(dark, fill=self._tone(0.75), role="shade"))
         self._attach_strokes(shape, sheet, strand, hair, "far")
         self.back_hair.attach(*self._loose_hairs(hair))
         self.back_hair.attach(shape, self._hair_lines(sheet, strand, edge))
 
     def _draw_near_hair(self, hair):
+        self._near_outline = None
         if not hair:
             return
         sheet, strand, lit, rise = self._near_sheet
@@ -554,16 +567,21 @@ class SculptedParts:
             return
         path, edge = outline(sheet.loops(_even(shown, 3, self._notch), 1.5, 140, 280), 0.02)
         self._marks["hair"].append(path)
-        shape = Shape(path, fill=self.hair, clip=True)
+        self._near_outline = path
+        shape = Shape(path, fill=self._tone(), clip=True)
         dark = _even(shown & (lit < 0.05), 6)
-        shape.attach(Shape(_flat(sheet, dark, 90), fill=self.hair_shade, role="shade"))
+        shape.attach(Shape(_flat(sheet, dark, 90), fill=self._tone(1), role="shade"))
         self._attach_strokes(shape, sheet, strand, hair, "near")
         self.head.attach(shape, self._hair_lines(sheet, strand, edge))
         self._draw_fringe(self._locks, _flat(sheet, dark, 90))
         shine = self._fine_shine() if self.fine_shine else self._shine()
         shine = Shape(shine, fill=self.hair_light, role="light")
         self.head.attach(Shape(path, shine, clip=True))
-        if self.design.ahoge and not any(piece["mesh"].tufts.any() for piece in hair):
+        tufts = any(
+            piece["mesh"].tufts[np.unique(piece["mesh"].labels[piece["near"]])].any()
+            for piece in hair
+        )
+        if self.design.ahoge and not tufts:
             self._pose_ahoge(0.06)
 
     @property
@@ -581,22 +599,24 @@ class SculptedParts:
         # Each hairstyle gets its own teeth.
         vary = sum(map(ord, self.hair_style.mesh)) % 7
         bands = []
-        for start, end, teeth in ((-68, -37, 3), (-32, 40, 6), (46, 62, 1)):
+        for start, end, teeth in ((-66, -44, 4), (-37, 34, 13), (41, 60, 4)):
 
             def on(degrees, drop):
                 a = np.radians(degrees)
                 # The teeth follow the hair, which spreads out from the crown.
                 return x0 + half * np.sin(a) * (1 + 0.25 * drop), y0 + 0.36 * np.cos(a) - 0.1 - drop
 
-            step = (end - start) / teeth
-            points = [Corner(*on(start, 0.08))]
-            points += [on(start + (end - start) * t, 0.0) for t in (0.2, 0.5, 0.8)]
-            points.append(Corner(*on(end, 0.08)))
-            for k in range(teeth)[::-1]:
-                long = (0.15, 0.27, 0.18, 0.22)[(k + vary) % 4]
-                points.append(Corner(*on(start + step * (k + 0.5), long)))
-                if k:
-                    points.append(Corner(*on(start + step * (k + 0.1), 0.1)))
+            step, upper, lower = (end - start) / teeth, [], []
+            for k in range(teeth):
+                rise, long = (_chance(13 * vary + 5 * k + start + n) for n in (0, 2))
+                # The band is thinner at its ends.
+                size = 0.35 + 0.65 * np.sin(np.pi * (k + 0.5) / teeth)
+                upper += [on(start + step * k, 0.03), Corner(*on(start + step * (k + 0.4),
+                          -0.09 * rise * size))]  # fmt: skip
+                tip = on(start + step * (k + 0.55), 0.07 + 0.24 * long * size)
+                lower += [Corner(*on(start + step * (k + 0.05), 0.07)), Corner(*tip)]
+            points = [Corner(*on(start - 1, 0.06)), *upper, Corner(*on(end + 1, 0.06)),
+                      *lower[::-1]]  # fmt: skip
             bands.append(Path.smooth(points, closed=True).curves[0])
         return Path(bands, [True] * len(bands))
 
@@ -673,7 +693,7 @@ class SculptedParts:
             under = _even(hair_shown, 3, self._notch) & ~_grown(~hair_shown, 2) | (
                 _grown(hair_shown, 4) & head
             )
-            self.head.attach(Shape(sheet.trace(under, least=140), fill=self.hair))
+            self.head.attach(Shape(sheet.trace(under, least=140), fill=self._tone()))
         skin = Shape(sheet.trace(bare), fill=self.skin, clip=True)
         self._marks["face"] = [skin.path]
         shade = lit < np.where(kinds == EAR, 0.3, -0.2)

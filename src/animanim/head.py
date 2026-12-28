@@ -439,9 +439,11 @@ class HeadParts:
 
         (gx, gy) = on([(x, y)])[0]
         self._marks["iris"][side] = on(circle_points(x, y, w, h))
-        dark = mix_color(eyes, "#160d33", 0.62)
-        glow = mix_color(eyes, "#f4ffff", 0.55)
-        shine = Gradient([dark, eyes, glow], (gx, gy + h * 0.8), (gx, gy - h), stops=[0, 0.5, 1])
+        dark = mix_color(eyes, "#120a2c", 0.74)
+        deep = mix_color(eyes, "#160d33", 0.3)
+        glow = mix_color(eyes, "#f4ffff", 0.42)
+        shine = Gradient([dark, deep, eyes, glow], (gx, gy + h * 0.6), (gx, gy - h),
+                         stops=[0, 0.42, 0.72, 1])  # fmt: skip
         if face.flat_iris:  # Round whatever the shape of the eye, so the lids cut across it.
             h = max(h, 0.94 * w)
             ring = mix_color(eyes, "#120a28", 0.8)
@@ -454,9 +456,9 @@ class HeadParts:
         white.attach(
             oval(0, 0, w, h, fill=shine, stroke=mix_color(eyes, "#120a28", 0.75),
                  stroke_width=0.026),
-            oval(0, 0.01, w * 0.45, h * 0.45, fill=mix_color(eyes, "#0c0620", 0.82),
+            oval(0, 0.01, w * 0.5, h * 0.52, fill=mix_color(eyes, "#0c0620", 0.82),
                  role="ink"),
-            oval(0, -h * 0.66, w * 0.55, h * 0.17, fill=mix_color(glow, "white", 0.4)),
+            oval(0, -h * 0.7, w * 0.5, h * 0.13, fill=mix_color(glow, "white", 0.35)),
         )  # fmt: skip
         # Highlights stay on the same side of both eyes, because they share one light.
         if face.glint > 0:

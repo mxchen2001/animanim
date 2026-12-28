@@ -59,6 +59,8 @@ class Shading:
     highlights: bool = True
     #: Draw the shine on hair as many thin strokes instead of one bold band.
     fine_shine: bool = False
+    #: How far the hair gets lighter at the crown and darker towards its ends, from 0 to 1.
+    hair_depth: float = 0.5
     #: What a cast shadow, such as ``Character.cast``, multiplies the colours under it by.
     cast: str = "#c4a3ad"
     #: What the shadows on skin multiply its colour by. By default they are a warm pink.

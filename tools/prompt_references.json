@@ -1,0 +1,21 @@
+{
+ "references": [
+  {"name": "sylvie", "prompt": "a girl with long straight orange hair with purple tips, blunt bangs, large blue eyes, fair skin, pearl earrings, a gentle smile, facing front, white background"},
+  {"name": "sylvie-turned", "prompt": "a girl with long straight orange hair with purple tips, blunt bangs, large blue eyes, fair skin, a gentle smile, turned right, white background"},
+  {"name": "eileen", "prompt": "a girl with coral bob hair, a gold headband, wispy bangs, dark navy eyes, fair skin, a faint smile, facing front, navy top, white background"},
+  {"name": "lucy", "prompt": "an angry girl with long straight black hair, a white headband, pointed bangs, dark crimson eyes, black glasses, light skin, facing front, white background"},
+  {"name": "ai-chan", "prompt": "a girl with long straight chestnut hair, brown cat ears, blunt bangs, half closed scarlet eyes, warm skin, blushing, a faint smile, 25 degrees to the right, white background"},
+  {"name": "icecat", "prompt": "a cheerful girl with a silver bob, white cat ears, spiky bangs, large black and blue eyes, cream skin, mouth open, facing front, navy top, white background"},
+  {"name": "camelia-orange", "prompt": "a worried girl with wavy auburn and orange hair, messy bangs, large amber eyes, fair skin, facing front, gold background"},
+  {"name": "camelia-blonde", "prompt": "a girl with tied golden blonde hair, side swept bangs, narrow violet eyes, pale skin, a small mouth, no smile, facing front, gold background"},
+  {"name": "hachi", "prompt": "a girl with a silver bob with red tips, messy bangs, half closed amber eyes, rosy skin, a faint smile, facing front, white background"},
+  {"name": "lin", "prompt": "a joking girl with black hair in buns, messy bangs, narrow gray eyes, gray skin, mouth open, an ahoge, 25 degrees to the right, rose top, white background"},
+  {"name": "shiny", "prompt": "a shy girl with long straight navy hair, blunt bangs, large round indigo eyes, warm skin, blushing, slightly right, white background"},
+  {"name": "sara", "prompt": "a girl with long yellow hair with coral tips, pointed bangs, round crimson eyes, warm skin, a gentle smile, an ahoge, facing front, white background"},
+  {"name": "puck", "prompt": "a confident man with messy brown hair, parted bangs, narrow teal eyes, tan skin, bold brows, a sharp face, a faint smile, facing front, white background"},
+  {"name": "bow", "prompt": "a cheerful girl with an orange bob, orange cat ears, pointed bangs, huge blue eyes, tan skin, mouth open, 25 degrees to the right, light blue background"},
+  {"name": "boy", "prompt": "a boy with short messy light brown hair, messy bangs, half closed green eyes, fair skin, a faint smile, facing front, white background"},
+  {"name": "maid", "prompt": "a happy girl with long straight peach hair, a white headband, blunt bangs, huge peach eyes, fair skin, blushing, mouth open, facing front, white background"},
+  {"name": "rooftop", "prompt": "a happy girl with long straight navy hair, blunt bangs, round amber eyes, warm skin, mouth open, facing front, at dusk on a city rooftop, theatrical"}
+ ]
+}

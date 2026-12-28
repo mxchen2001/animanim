@@ -51,9 +51,9 @@ FACES = {
         cheeks=0.4, width=0.96, mouth=1.1, nose_level=0.08, nose_tip=0.7,
     )),
     # The largest eyes, for lively and young characters.
-    "bright": FacePreset("soft", "wide", Face(
-        eye_width=1.1, eye_spacing=0.96, iris=0.85, iris_tall=1.2, jaw=0.92, cheeks=0.4,
-        width=1.02, mouth=1.1, nose_tip=0.7,
+    "bright": FacePreset("soft", "round", Face(
+        eye_height=1.22, eye_width=1.08, eye_spacing=0.96, eye_level=0.03, iris=0.76,
+        iris_tall=1.1, chin=0.95, jaw=0.92, cheeks=0.4, width=1.02, nose_tip=0.7,
     )),
     # Large eyes that tilt up at the ends.
     "playful": FacePreset("soft", "upturned", Face(
@@ -74,6 +74,12 @@ FACES = {
     "cool": FacePreset("sharp", "upturned", Face(
         eye_height=0.85, eye_width=0.95, eye_spacing=0.96, eye_level=0.03, iris=0.95,
         chin=0.9, jaw=0.92, cheeks=0.8, width=0.96, mouth=1.1, nose_level=0.08, nose_tip=0.7,
+    )),
+    # A longer, slimmer face with smaller eyes, for adults.
+    "mature": FacePreset("sharp", "almond", Face(
+        eye_height=0.85, eye_width=0.88, eye_spacing=0.96, eye_level=-0.03, iris=0.95,
+        iris_tall=0.75, chin=1.04, cheeks=0.6, width=0.99, mouth=1.1, nose_level=0.08,
+        nose_tip=0.8,
     )),
     # A sharp nose with open, round eyes.
     "earnest": FacePreset("sharp", "round", Face(

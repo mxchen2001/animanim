@@ -12,6 +12,7 @@ LOOKS = {
     "kind": Design(hair="#7b5240", eyes="#5f9a4a", hair_style="loose"),
     "calm": Design(hair="#2f3a5c", eyes="#c8902e", hair_style="straight"),
     "cool": Design(hair="#d9803f", eyes="#3fa06a", hair_style="short"),
+    "mature": Design(hair="#8a5a44", eyes="#4a8a8c", hair_style="tied", fringe="parted"),
     "earnest": Design(hair="#48505e", eyes="#5a78d0", hair_style="messy"),
 }
 
@@ -22,10 +23,10 @@ class Faces(Scene):
 
     def construct(self):
         for column, (name, look) in enumerate(LOOKS.items()):
-            x = -6.0 + 2.0 * column
+            x = -6.2 + 1.77 * column
             for row, yaw in enumerate((0, 35, 80)):
-                cell = Shape(Path.rect(1.94, 2.36), fill="#eef1f7", clip=True)
+                cell = Shape(Path.rect(1.71, 2.36), fill="#eef1f7", clip=True)
                 head = Character(look.but(face=name, ahoge=False)).turn_to(yaw)
-                cell.attach(head.scale(0.66).place(0, 0.1))
+                cell.attach(head.scale(0.6).place(0, 0.1))
                 self.add(cell.place(x, 2.72 - 2.44 * row))
-            self.add(Text(name, size=0.3, bold=True, fill="#3b4256").place(x, -3.68))
+            self.add(Text(name, size=0.28, bold=True, fill="#3b4256").place(x, -3.68))

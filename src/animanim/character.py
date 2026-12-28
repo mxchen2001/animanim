@@ -15,8 +15,9 @@ import numpy as np
 
 from .body import BodyParts, body_frame
 from .cel import Group, Light, Shape
-from .color import color, mix_color
+from .color import Gradient, color, mix_color
 from .drawing import moved_by, to_side, width_of
+from .extras import ExtraParts
 from .faces import FACES, FacePreset
 from .geometry import Corner, Path
 from .hair import HAIR, HairParts, HairStyle
@@ -63,7 +64,8 @@ class Design:
     #: "none".
     hair_style: str | HairStyle = "long"
     #: The hair around the face, from another hair style. ``None`` keeps the one it comes with, and
-    #: "none" leaves the forehead bare.
+    #: "none" leaves the forehead bare. "straight", "wispy", "shaggy", "swept" and "parted" are
+    #: made for this.
     fringe: str | HairStyle | None = None
     #: "round", "wide", "almond", "narrow", "upturned", "droopy" or "sleepy". ``None`` leaves it to
     #: the face.
@@ -83,10 +85,17 @@ class Design:
     lids: float = 1.0  # How far the eyes are open at rest.
     #: How broad the shoulders and chest are. About 0.93 is slight and 1.05 is broad.
     shoulders: float = 1.0
-    #: "gentle", "bright", "playful", "kind", "calm", "cool" or "earnest": a head, eyes and
-    #: proportions that suit each other, on top of the art style. A ``Face`` is used instead of the
-    #: proportions of the style, and ``None`` keeps those as they are.
+    #: "gentle", "bright", "playful", "kind", "calm", "cool", "mature" or "earnest": a head, eyes
+    #: and proportions that suit each other, on top of the art style. A ``Face`` is used instead of
+    #: the proportions of the style, and ``None`` keeps those as they are.
     face: str | Face | None = "gentle"
+    #: The colour that the hair turns to at its ends.
+    tips: str | None = None
+    #: What is worn on the head, by its colour. ``None`` leaves each out.
+    headband: str | None = None
+    animal_ears: str | None = None
+    glasses: str | None = None
+    earrings: str | None = None
 
     def __post_init__(self):
         for name, table in _TABLES.items():
@@ -135,8 +144,9 @@ EXPRESSIONS: dict[str, dict[str, float]] = {
                   "brow_height": 1},
     "angry": {"smile": -0.8, "eye_open": 0.8, "brow_angle": 1, "brow_height": -0.5},
     "sad": {"smile": -0.7, "eye_open": 0.72, "brow_angle": -1, "gaze_y": -0.35},
+    "worried": {"smile": -0.15, "brow_angle": -0.8, "brow_height": 0.15, "mouth_width": 0.8},
     "determined": {"smile": 0.35, "eye_open": 0.84, "brow_angle": 0.7, "brow_height": -0.3},
-    "shy": {"smile": 0.3, "eye_open": 0.7, "brow_angle": -0.6, "gaze_x": 0.6, "gaze_y": -0.4,
+    "shy": {"smile": 0.3, "eye_open": 0.82, "brow_angle": -0.6, "gaze_x": 0.6, "gaze_y": -0.4,
             "mouth_width": 0.6, "blush": 1},
 }  # fmt: skip
 
@@ -147,7 +157,7 @@ FACE = {
 }  # fmt: skip
 
 
-class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
+class Character(SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig):
     """An anime character. Animate it with ``express``, ``look``, ``set`` and any cel method::
 
         self.play(hero.animate.express("happy").look(0.5, 0))
@@ -188,12 +198,13 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
         self.skin = color(d.skin)
         self.hair = color(d.hair)
         self.hair_shade = mix_color(d.hair, "#1c1440", 0.38)
-        self.hair_light = mix_color(d.hair, "#ffffff", 0.42)
+        self.hair_light = mix_color(d.hair, "#ffffff", 0.34)
         for name, table in _TABLES.items():
             if name != "head":
                 setattr(self, name, pick(name, getattr(d, name), table))
         self.fringe = self.fringe or self.hair_style
         self._posed = None
+        self.hair_depth = 0.0
 
     def change(self, **parts) -> Character:
         """Swap parts or colours of the design: ``hero.change(hair_style="short")``."""
@@ -260,6 +271,9 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
     def pose(self, style):
         self.face, self.detail = self.design.proportions(style), style.detail
         self.fine_shine = style.shading.fine_shine
+        # In a few flat colours, a gradient would turn into stripes.
+        flat = style.shading.kind == "none" or style.palette.limit
+        self.hair_depth = 0 if flat else style.shading.hair_depth
         self.nose_shape = self.design.nose_shape or ("dots" if self.face.nostrils else "line")
         self.skin_shade = mix_color(self.design.skin, "#e58f94", 0.42)
         if style.shading.skin:
@@ -275,6 +289,7 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
         self.head.pos = np.array([ahead, self.breath * 0.035 + self.face.neck_length])
         self.back_hair.pos = self.head.pos.copy()
         self._under_hair, self._near_hair = None, Group()
+        self._hair_low = -1.3 if self.hair_style.cropped else -1.8
         if self.sculpted:
             self._pose_sculpted()
         elif self.hair_style.shell:
@@ -307,6 +322,19 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
     def _ahead(self) -> float:
         """How far the head is moved sideways on the neck at this angle."""
         return 0.0 if self.sculpted else self._slide("head")[0]
+
+    def _tone(self, shade: float = 0.0):
+        """The colour of the hair, from 0 in the light to 1 in the shade. It is a gradient if the
+        ends of the hair have a colour of their own."""
+        base = mix_color(self.hair, self.hair_shade, shade)
+        if not self.design.tips:
+            if not self.hair_depth:
+                return base
+            crown = mix_color(base, "#ffffff", 0.12 * self.hair_depth)
+            ends = mix_color(base, "#1c1440", 0.24 * self.hair_depth)
+            return Gradient([crown, base, ends], (0, 1.35), (0, -2.2), stops=[0, 0.4, 1])
+        ends = mix_color(self.design.tips, "#1c1440", 0.38 * shade)
+        return Gradient([base, ends], (0, 0.15), (0, max(self._hair_low, -1.8) + 0.25))
 
     def _build_solids(self):
         yaw = math.radians(self.yaw)
@@ -379,9 +407,11 @@ class Character(SculptedParts, HeadParts, HairParts, BodyParts, Rig):
         head.attach(eyes)
         for side in sides:
             self._pose_eye(eyes, side)
+        self._extras_under_hair()
         if self.hair_style.shell:
             self._pose_front_hair(locks)
         if over:
             head.attach(*(ears[side] for side in near))
+        self._extras_over_hair(None)
         for side in sides:  # Brows show through the fringe, as is usual in anime.
             self._pose_brow(side)

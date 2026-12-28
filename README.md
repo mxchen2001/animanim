@@ -156,6 +156,35 @@ with `shading.cast`. See [examples/cinematic.py](examples/cinematic.py).
 In your own shapes, mark shadows with `role="shade"` and highlights with `role="light"`, so that
 styles can redraw them.
 
+## Characters from a description
+
+![Six characters, each drawn from the line below it](docs/prompts.png)
+
+`Prompt` turns a description into a character, a pose and a place. It looks the words up in tables,
+with no AI model involved, so the same words always give the same picture.
+
+```console
+$ animanim --prompt "a shy girl with long silver hair, blunt bangs and red eyes, at dusk" -s
+```
+
+```python
+look = Prompt("a boy with short messy blond hair, half closed green eyes, turned right")
+hero = look.character()
+look.design  # a Design, to change further
+look.unknown  # the words that mean nothing to it
+```
+
+It knows colours and shades of them, hair styles, fringes, coloured tips, eye and brow shapes,
+expressions, angles, art styles, places, and headbands, animal ears, glasses and earrings.
+
+[compare_prompts.py](tools/compare_prompts.py) measures how close words alone get to real drawings.
+It draws a prompt for each of 17 anime pictures, lays the drawing over the picture, and scores
+proportions, colours, shapes and lines from 0 to 100. Over seven rounds of fixing the largest
+differences the average went from 61.4 to 66.1, and every drawing is now most like the picture
+that its own prompt describes. For comparison, two different pictures score 45 on average, and two
+pictures of the same character by the same artist, at different angles, score 61. The pictures are
+not in this repository. The scores are in [prompt_scores.json](tools/prompt_scores.json).
+
 ## Characters
 
 ![The built-in expressions](docs/expressions.png)
@@ -167,7 +196,7 @@ movement.
 
 ### Faces
 
-![Seven faces at three angles](docs/faces.png)
+![Eight faces at three angles](docs/faces.png)
 
 `face` picks a whole face: a head, eyes and proportions that suit each other. It works on top of
 any art style, and every part can still be changed.
@@ -177,12 +206,12 @@ Design(face="cool")
 Design(face="cool", eye_shape="narrow")
 ```
 
-The faces are `gentle` (what you get if you name none), `bright`, `playful`, `kind`, `calm`, `cool`
-and `earnest`. They come from [search_faces.py](tools/search_faces.py), which scores a face at seven
-angles by how its proportions compare with those of drawn anime faces. It built 4,800 faces, fitted
-curves through their measures, and used those to score a grid of 134 million combinations of eye
-size, iris, mouth, nose, cheeks and more. The best ones were then adjusted by eye. To find more, or to score the ones there
-are:
+The faces are `gentle` (what you get if you name none), `bright`, `playful`, `kind`, `calm`, `cool`,
+`mature` and `earnest`. They come from [search_faces.py](tools/search_faces.py), which scores a face
+at seven angles by how its proportions compare with those of drawn anime faces. It built 4,800
+faces, fitted curves through their measures, and used those to score a grid of 134 million
+combinations of eye size, iris, mouth, nose, cheeks and more. The best ones were then adjusted by
+eye. To find more, or to score the ones there are:
 
 ```console
 $ python tools/search_faces.py -o found.json --picture found.png

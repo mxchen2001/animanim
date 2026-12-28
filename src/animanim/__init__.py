@@ -52,6 +52,7 @@ from .parts import (
     EyeShape,
     MouthShape,
 )
+from .prompt import Prompt
 from .rates import (
     anticipate,
     bounce,
@@ -135,6 +136,7 @@ __all__ = [
     "Petals",
     "Polygon",
     "PopIn",
+    "Prompt",
     "Railing",
     "Rect",
     "Rig",

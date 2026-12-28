@@ -12,7 +12,6 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .cel import Group, Shape
-from .color import mix_color
 from .drawing import circle_points, ragged_hem, to_side, uneven, width_of
 from .geometry import Corner, Path
 from .head import _LOST
@@ -112,11 +111,11 @@ class HairParts:
             return [Path.smooth(self._blow(p, 0.2, 0.7), closed=True) for p in parts]
 
         ink = {"stroke": self.line, "stroke_width": 0.035}
-        inside = mix_color(self.hair, self.hair_shade, 0.35)
+        inside = self._tone(0.35)
         for path in sheet(far=True):
             shade = Path([c * (0.8, 1) + (0, 0.14) for c in path.curves], path.closed)
             self.back_hair.attach(
-                Shape(path, Shape(shade, fill=self.hair_shade, role="shade"), fill=inside,
+                Shape(path, Shape(shade, fill=self._tone(1), role="shade"), fill=inside,
                       clip=True, **ink)
             )  # fmt: skip
         self._under_hair = None
@@ -131,7 +130,7 @@ class HairParts:
             )
             under = [Path.smooth(p, closed=True) for p in parts]
             if under:
-                fill = mix_color(self.hair, self.hair_shade, 0.6)
+                fill = self._tone(0.6)
                 self._under_hair = Shape(join(under), fill=fill, **ink)
         rim, away = self._rim(edge)
         near, self._spike_lines = [*sheet(far=False), *rim], []
@@ -158,14 +157,14 @@ class HairParts:
             if 10 < self._turned < _TUCKED:
                 away.append(self._far_side(min((self._turned - 10) / 15, 1), 0.0))
             shade = np.interp(self._turned, [20, 75], [0.7, 0.2])
-            dark = mix_color(self.hair, self.hair_shade, shade)
+            dark = self._tone(shade)
             self.back_hair.attach(Shape(join(away), fill=dark, **ink))
         # The top of the head is all hair, whichever way it leans.
         crown = view.level + 0.3 * abs(view.up)
         near.append(Path.smooth([p for p in self.cap.outline(view) if p[1] > crown], closed=True))
         self._hair_edge = whole = join(near)
-        self.back_hair.attach(Shape(whole, fill=self.hair, **ink))
-        self._near_hair = Shape(whole, fill=self.hair, **ink)
+        self.back_hair.attach(Shape(whole, fill=self._tone(), **ink))
+        self._near_hair = Shape(whole, fill=self._tone(), **ink)
         if view.cos > 0.3:  # Facing the viewer, so the lower hair falls behind the shoulders.
             above = Path.rect(9, 6).curves[0] + (0, 3 - 1.7)
             self._near_hair = Shape(Path([above], [True]), self._near_hair, clip=True)
@@ -190,11 +189,11 @@ class HairParts:
                 C(x - across, y + along), (x + bow - 1.2 * across, (y + ty) / 2 + 0.06),
                 C(tx, ty), (x + bow + across, (y + ty) / 2 - 0.06), C(x + across, y - along),
             ], closed=True))  # fmt: skip
-        tail = Group(Shape(join(locks), fill=self.hair, **ink))
+        tail = Group(Shape(join(locks), fill=self._tone(), **ink))
         for lock in locks[::2]:
             tail.attach(Shape(lock, stroke=self.line, stroke_width=0.022))
         ball = Path.smooth(circle_points(x, y, 0.32, 0.29), closed=True)
-        bun = Shape(ball, fill=self.hair, clip=True, **ink)
+        bun = Shape(ball, fill=self._tone(), clip=True, **ink)
         lean = 1 if view.sin <= 0 else -1
         for wrap in _BUN:
             bun.attach(self._ink([(x + a * lean, y + b) for a, b in wrap], 0.026))
@@ -297,8 +296,10 @@ class HairParts:
             )
             for by in (shift, shift + 0.5)
         )
-        shade = Shape(outer, fill=self.hair_shade, role="shade")
-        return Shape(lock, shade, fill=self.hair, stroke=self.line, stroke_width=0.032, clip=True)
+        shade = Shape(outer, fill=self._tone(1), role="shade")
+        return Shape(
+            lock, shade, fill=self._tone(), stroke=self.line, stroke_width=0.032, clip=True
+        )
 
     def _hang(self, kind: str, points, side: int, far: bool) -> tuple[list, list]:
         """Lay a lock, given by angle and height, on the hair, and cut it at the edge of the head.
@@ -439,7 +440,7 @@ class HairParts:
         for behind, _, points, root in self._drawn_locks():
             if behind != far:
                 continue
-            fill = mix_color(self.hair, self.hair_shade, 0.5) if far else self.hair
+            fill = self._tone(0.5) if far else self._tone()
             shape = Path.smooth(points, closed=True)
             if not far:
                 self._marks["hair"].append(shape)
@@ -491,7 +492,7 @@ class HairParts:
             if len(gap) > 2:
                 ring = [(a, y) for a, _, y in gap] + [(b, y) for _, b, y in reversed(gap)]
                 ring = Path.smooth([C(x * front, y) for x, y in ring], closed=True)
-                self.head.attach(Shape(ring, fill=self.hair))
+                self.head.attach(Shape(ring, fill=self._tone()))
 
     def _pose_strokes(self):
         """Pen strokes that follow the hair up from the gaps between the locks."""
@@ -543,7 +544,7 @@ class HairParts:
             if width_of(shape) < (0.06 if style.ragged else 0.34):
                 continue
             self._marks["hair"].append(shape)
-            self.head.attach(Shape(shape, fill=self.hair))
+            self.head.attach(Shape(shape, fill=self._tone()))
             # The lines fade out towards the roots, so the locks grow out of the crown.
             tip = next(i for i, p in enumerate(lock[1:], 1) if isinstance(p, C))
             for k, edge in enumerate((lock[: tip + 1], lock[: tip - 1 : -1])):
@@ -582,7 +583,7 @@ class HairParts:
                 left, right = edges
                 blade = [C(*left[0]), *left[1:-1], C(*left[-1]), *right[-2:0:-1]]
                 blade = Path.smooth(self._blow(blade, 0.6, 0.8), closed=True)
-                self.head.attach(Shape(blade, fill=self.hair_shade, role="shade"))
+                self.head.attach(Shape(blade, fill=self._tone(1), role="shade"))
         for strand in style.strands:
             if self.shell.seen(strand, view) > 0.6:
                 self.head.attach(self._ink(self._blow(on(strand), 0.6), 0.024))
@@ -603,7 +604,7 @@ class HairParts:
         for wisp in style.wisps:
             placed = self._in_space(wisp)
             wisp = [C(*p) if i in (0, 2, 4) else p for i, p in enumerate(placed)]
-            self.head.attach(Shape(Path.smooth(wisp, closed=True), fill=self.hair, z=-1, **ink))
+            self.head.attach(Shape(Path.smooth(wisp, closed=True), fill=self._tone(), z=-1, **ink))
         if self.design.ahoge:
             self._pose_ahoge()
 
@@ -619,7 +620,7 @@ class HairParts:
                 for p, (x, y) in zip(tuft, placed, strict=True)]  # fmt: skip
         tuft[2] = C(tuft[2][0] + self.hair_sway * 0.12, tuft[2][1])
         tuft = Path.smooth(tuft, closed=True)
-        self.head.attach(Shape(tuft, fill=self.hair, stroke=self.line, stroke_width=0.038, z=-1))
+        self.head.attach(Shape(tuft, fill=self._tone(), stroke=self.line, stroke_width=0.038, z=-1))
 
 
 #: Up to this angle, the lower hair of a messy head comes out from behind the ear.
@@ -892,6 +893,30 @@ _FRINGES = {
         (-20, -27, 0.2, 22), (22, 29, 0.2, 22), (-9, -13, 0.08, 21), (11, 15, 0.04, 21),
         (1, 0, -0.04, 19),
     ),
+    # Fringes only: many thin locks, uneven locks that cross, locks brushed to one side from a
+    # parting, and locks that fall to both sides of one.
+    "wispy": (
+        (-48, -60, -0.2, 17), (49, 62, -0.16, 17), (-41, -50, 0.0, 15), (42, 53, -0.05, 15),
+        (-33, -42, 0.1, 15), (35, 43, 0.12, 15), (-27, -32, -0.02, 14), (28, 34, 0.0, 14),
+        (-20, -26, 0.14, 14), (21, 25, 0.08, 14), (-14, -15, 0.03, 13), (15, 18, 0.13, 13),
+        (-7, -10, 0.1, 13), (9, 9, 0.0, 13), (1, 1, 0.06, 13),
+    ),
+    "shaggy": (
+        (-46, -62, -0.3, 21), (47, 64, -0.24, 21), (-38, -43, 0.02, 19), (40, 48, -0.06, 19),
+        (-31, -45, 0.12, 18), (30, 38, 0.1, 19), (-22, -21, 0.0, 18), (23, 33, 0.18, 17),
+        (-14, -27, 0.16, 18), (15, 14, 0.02, 18), (-6, -3, 0.08, 17), (6, 18, 0.12, 17),
+        (0, -9, -0.06, 16),
+    ),
+    "swept": (
+        (-44, -64, -0.42, 21), (44, 60, -0.34, 21), (-32, -56, -0.1, 23), (36, 52, -0.02, 20),
+        (-20, -46, 0.02, 23), (30, 43, 0.12, 19), (-8, -35, 0.08, 23), (3, -23, 0.06, 22),
+        (12, -10, 0.1, 21), (24, 33, 0.24, 17), (19, 5, 0.18, 17),
+    ),
+    "parted": (
+        (-42, -62, -0.5, 20), (44, 63, -0.46, 20), (-30, -57, -0.16, 22), (33, 58, -0.12, 22),
+        (-18, -50, 0.02, 24), (21, 51, 0.04, 24), (-10, -42, 0.14, 23), (13, 43, 0.16, 23),
+        (-3, -31, 0.27, 21), (6, 32, 0.29, 21),
+    ),
 }  # fmt: skip
 
 
@@ -929,12 +954,15 @@ def _styles() -> dict[str, HairStyle]:
         "bob": drawn["loose"], "ponytail": drawn["tied"], "buns": drawn["tied"],
         "fluffy": drawn["loose"], "cat": drawn["loose"].but(points=()),
     }  # fmt: skip
-    straight = drawn["long"].but(points=_FRINGES["straight"])
+    fringes = {
+        name: drawn["long"].but(points=_FRINGES[name])
+        for name in ("straight", "wispy", "shaggy", "swept", "parted")
+    }
     more = {
         name: style.but(mesh=_MESHES.get(name, name), without=_CLIPS.get(name, ()))
         for name, style in more.items()
     }
-    return {"none": HairStyle()} | drawn | more | {"straight": straight}
+    return {"none": HairStyle()} | drawn | more | fringes
 
 
 #: The built-in hair styles, by name.
