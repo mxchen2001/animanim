@@ -1,6 +1,6 @@
 """animanim: animate anime with code, the way manim animates math."""
 
-from . import rates
+from . import rates, styles
 from .acting import Blink, Talk
 from .animation import (
     Animation,
@@ -51,11 +51,19 @@ from .rates import (
 from .rig import Rig
 from .scene import Scene
 from .scenery import City, Cloud, Hills, Petals, Sky, Sun
+from .solid import Solid, View
+from .style import Face, Finish, Line, Palette, Shading, Style
 from .text import Subtitle, Text
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "Style",
+    "Shading",
+    "Palette",
+    "Line",
+    "Finish",
+    "Face",
     "DEGREES",
     "DOWN",
     "EXPRESSIONS",
@@ -64,6 +72,7 @@ __all__ = [
     "ORIGIN",
     "RIGHT",
     "UP",
+    "View",
     "Animation",
     "Blink",
     "Camera",
@@ -99,6 +108,7 @@ __all__ = [
     "Shake",
     "Shape",
     "Sky",
+    "Solid",
     "SpeedLines",
     "Subtitle",
     "Sun",
@@ -117,5 +127,6 @@ __all__ = [
     "rates",
     "smooth",
     "snap",
+    "styles",
     "there_and_back",
 ]

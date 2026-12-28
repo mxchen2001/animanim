@@ -18,16 +18,19 @@ class Text(Shape):
     """
 
     def __init__(self, text: str, size: float = 0.6, font: str = "", bold: bool = False, **kwargs):
-        kwargs.setdefault("fill", "white")
+        kwargs = {"fill": "white", "inked": False, **kwargs}
         super().__init__(text_path(text, size, font, bold), **kwargs)
         self.text = text
 
 
 class Subtitle(Group):
-    """White text with a dark edge at the bottom of the screen, which ignores the camera."""
+    """White text with a dark edge at the bottom of the screen, which ignores the camera.
+
+    It also ignores the scene's art style, so it stays readable. Pass ``style`` to change that.
+    """
 
     def __init__(self, text: str, size: float = 0.42, **kwargs):
-        kwargs = {"z": 1000, "parallax": 0, **kwargs}
+        kwargs = {"z": 1000, "parallax": 0, "style": "modern", **kwargs}
         letters = Text(text, size, bold=True)
         # The edge sits behind the letters so it does not eat into them.
         edge = Shape(letters.path, stroke="ink", stroke_width=size * 0.22)

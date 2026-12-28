@@ -92,12 +92,12 @@ def test_reusing_still_cels_gives_the_same_picture_as_drawing_everything(config)
     reused = []
 
     class Checked(Moving):
-        def _draw(self, moving):
+        def _draw(self, moving, frame):
             reused.append(self._still is not None)
-            super()._draw(moving)
+            super()._draw(moving, frame)
             fast, still = self._pixels.copy(), self._still
             self._still = None
-            super()._draw({id(cel) for cel in self.cels})
+            super()._draw({id(cel) for cel in self.cels}, frame)
             np.testing.assert_array_equal(self._pixels, fast)
             self._still = still
 

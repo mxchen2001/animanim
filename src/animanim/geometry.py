@@ -152,15 +152,20 @@ class Path:
                 builder.close()
         return builder.detach()
 
-    def ribbon(self, width: float, taper: str, start: float = 0, end: float = 1) -> skia.Path:
-        """The outline drawn as an ink line whose width swells and thins like a pen stroke."""
+    def ribbon(self, width: float, taper, end: float = 1) -> skia.Path:
+        """The outline drawn as an ink line whose width swells and thins like a pen stroke.
+
+        ``taper`` is a name from ``TAPERS``, or a function from the position along the line to a
+        width, both from 0 to 1.
+        """
+        profile = TAPERS[taper] if isinstance(taper, str) else taper
         builder = skia.PathBuilder()
         for curves in self.curves:
             points, tangents = sample_curves(curves, 10)
             along = np.append(0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1)))
             along /= max(along[-1], 1e-9)
-            half = width / 2 * TAPERS[taper](along)[:, None]
-            keep = (along >= start - 1e-9) & (along <= end + 1e-9)
+            half = width / 2 * profile(along)[:, None]
+            keep = along <= end + 1e-9
             if keep.sum() < 2:
                 continue
             normals = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
@@ -200,6 +205,11 @@ TAPERS = {
     "start": lambda s: s**0.7,
     "end": lambda s: np.clip(1 - s, 0, 1) ** 0.7,
 }
+
+
+def pressure_profile(amount: float):
+    """A line that swells three times along its length and is never thinner than ``1 - amount``."""
+    return lambda s: 1 - amount * (0.5 + 0.5 * np.cos(6 * np.pi * s + 0.6))
 
 
 def sample_curves(curves: np.ndarray, count: int) -> tuple[np.ndarray, np.ndarray]:

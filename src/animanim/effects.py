@@ -21,7 +21,7 @@ class _Redrawn(Shape):
         super().__init__(Path(), fill=tint, **kwargs)
         self.rng = random.Random(seed)
         self.redraw()
-        self.add_updater(lambda lines, dt: lines.redraw(), on=2)
+        self.add_updater(lambda lines, dt: lines.redraw(), on=None)
 
     def redraw(self) -> None:
         wedges = self.wedges()

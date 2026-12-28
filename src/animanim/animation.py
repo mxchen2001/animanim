@@ -21,8 +21,8 @@ from .rates import linear, overshoot, smooth
 class Animation:
     """One change to one cel.
 
-    ``on`` holds each drawing for that many frames. Anime is usually animated "on twos", so the
-    scene's default is 2. Use 1 for full motion and 3 for a choppier look.
+    ``on`` holds each drawing for that many frames. Anime is usually animated "on twos", so most
+    styles use 2. Use 1 for full motion and 3 for a choppier look.
     """
 
     #: True when the cel should appear in the scene when the animation begins.
@@ -75,7 +75,7 @@ class Animation:
         self.scene = scene
         self.begun = True
         if self.on is None:
-            self.on = 1 if self.cel is scene.camera else scene.on
+            self.on = 1 if self.cel is scene.camera else scene.drawing_hold
         # Pose first, so an introduced cel never flashes up in its final state.
         self.setup()
         self.interpolate(self.rate_func(0))

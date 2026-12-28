@@ -16,9 +16,11 @@ from pathlib import Path as FilePath
 import numpy as np
 import skia
 
-from .color import Gradient, paint_value, to_skia
+from .brush import Brush
+from .color import paint_value
 from .config import FRAME_HEIGHT
 from .geometry import Path
+from .style import Style, find_style
 
 ORIGIN = np.array([0.0, 0.0])
 UP = np.array([0.0, 1.0])
@@ -38,7 +40,7 @@ BLEND_MODES = {
 @dataclass
 class Updater:
     function: Callable
-    on: int
+    on: int | None
     frames: int = 0
 
 
@@ -48,9 +50,19 @@ class Cel:
     ``tracked`` names the attributes that ``.animate`` interpolates. A subclass adds its own.
     """
 
+    #: Whether the style's palette for scenery applies to this cel and the cels below it.
+    scenery = False
+
     tracked: tuple[str, ...] = ("pos", "rotation", "scaling", "skew", "opacity", "blur")
 
-    def __init__(self, *children: Cel, z: float = 0, parallax: float = 1, blend: str = "normal"):
+    def __init__(
+        self,
+        *children: Cel,
+        z: float = 0,
+        parallax: float = 1,
+        blend: str = "normal",
+        style: Style | str | None = None,
+    ):
         if blend not in BLEND_MODES:
             raise ValueError(f"unknown blend mode {blend!r}, use one of {sorted(BLEND_MODES)}")
         self.parent: Cel | None = None
@@ -67,6 +79,11 @@ class Cel:
         #: distance, more for the foreground, and 0 to stay fixed to the screen.
         self.parallax = parallax
         self.blend = blend
+        #: An art style for this cel and the cels below it, instead of the scene's.
+        self.style = None if style is None else find_style(style)
+        #: Flatten this cel before it meets what is behind it, so that a ``"cast"`` shadow inside
+        #: it darkens only this cel.
+        self.isolated = False
         self.updaters: list[Updater] = []
         self.attach(*children)
 
@@ -205,7 +222,7 @@ class Cel:
         return (*points.min(axis=0), *points.max(axis=0))
 
     def _collect_corners(self, matrix, corners) -> None:
-        self.prepare()
+        self.prepare(self._own_style())
         for left, bottom, right, top in self.local_bounds():
             box = np.array([(left, bottom, 1), (right, bottom, 1), (right, top, 1), (left, top, 1)])
             corners.append((box @ matrix.T)[:, :2])
@@ -215,6 +232,11 @@ class Cel:
     def _bounded_children(self) -> list[Cel]:
         return self.children
 
+    def _own_style(self) -> Style:
+        """The style set on this cel or the nearest one above it. The scene's is not known here."""
+        styles = (node.style for node in [self, *self.ancestors()] if node.style is not None)
+        return next(styles, Style())
+
     @property
     def center(self) -> np.ndarray:
         left, bottom, right, top = self.bounds()
@@ -222,13 +244,15 @@ class Cel:
 
     # Updaters
 
-    def add_updater(self, function: Callable[[Cel, float], object], on: int = 1) -> Cel:
+    def add_updater(self, function: Callable[[Cel, float], object], on: int | None = 1) -> Cel:
         """Call ``function(cel, dt)`` every ``on`` frames while the scene plays or waits.
+
+        With ``on=None``, it runs as often as the style changes its drawings.
 
         An updater should change only this cel and the cels below it. The scene treats cels
         without updaters or animations as still, and draws them once.
         """
-        if on < 1:
+        if on is not None and on < 1:
             raise ValueError("on must be at least 1")
         self.updaters.append(Updater(function, on))
         return self
@@ -237,16 +261,20 @@ class Cel:
         self.updaters.clear()
         return self
 
-    def update(self, dt: float) -> bool:
-        """Advance the updaters in this tree by one frame. True when one of them ran."""
+    def update(self, dt: float, on: int = 2) -> bool:
+        """Advance the updaters in this tree by one frame. True when one of them ran.
+
+        ``on`` is how long the scene holds its drawings.
+        """
         ran = False
         for updater in list(self.updaters):
-            if updater.frames % updater.on == 0:
-                updater.function(self, dt * updater.on)
+            hold = updater.on or on
+            if updater.frames % hold == 0:
+                updater.function(self, dt * hold)
                 ran = True
             updater.frames += 1
         for child in list(self.children):
-            ran = child.update(dt) or ran
+            ran = child.update(dt, on) or ran
         return ran
 
     # Animation
@@ -260,34 +288,37 @@ class Cel:
 
     # Drawing
 
-    def prepare(self) -> None:
+    def prepare(self, style: Style) -> None:
         """Rebuild anything derived from other attributes. Called before measuring or drawing."""
 
-    def render(self, canvas: skia.Canvas) -> None:
+    def render(self, canvas: skia.Canvas, brush: Brush) -> None:
         """Draw this cel and its children in the parent's space."""
         if self.opacity <= 0:
             return
-        self.prepare()
+        brush = brush.using(self.style)
+        if self.scenery:
+            brush = brush.for_scenery()
+        self.prepare(brush.style)
         canvas.save()
         canvas.concat(skia_matrix(self.matrix()))
-        if self.opacity < 1 or self.blur > 0 or self.blend != "normal":
+        if self.isolated or self.opacity < 1 or self.blur > 0 or self.blend != "normal":
             paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[self.blend])
             if self.blur > 0:
                 paint.setImageFilter(skia.ImageFilters.Blur(self.blur, self.blur))
             canvas.saveLayer(None, paint)
-            self.draw(canvas)
+            self.draw(canvas, brush)
             canvas.restore()
         else:
-            self.draw(canvas)
+            self.draw(canvas, brush)
         canvas.restore()
 
-    def draw(self, canvas: skia.Canvas) -> None:
+    def draw(self, canvas: skia.Canvas, brush: Brush) -> None:
         """Draw in local space. A subclass draws itself, then calls ``draw_children``."""
-        self.draw_children(canvas)
+        self.draw_children(canvas, brush)
 
-    def draw_children(self, canvas: skia.Canvas) -> None:
+    def draw_children(self, canvas: skia.Canvas, brush: Brush) -> None:
         for child in sorted(self.children, key=lambda c: c.z):
-            child.render(canvas)
+            child.render(canvas, brush)
 
 
 class Group(Cel):
@@ -300,6 +331,13 @@ class Shape(Cel):
     ``taper`` thins the line like a pen stroke at ``"start"``, ``"end"`` or ``"both"``. With
     ``clip=True`` the children only show inside the outline, which is how cel shading works:
     paint the shadow as a child and it can never spill over the edge.
+
+    ``role`` tells the art style what the shape is for: a plain ``"color"``, a ``"shade"``, a
+    ``"light"``, ``"ink"`` for a filled area that belongs to the line work, such as eyelashes, or
+    ``"cast"`` for a shadow that darkens everything drawn before it in an ``isolated`` cel.
+    ``inked`` does the same for the line. ``True`` is an outline, ``"scenery"`` is an outline that
+    shows only in styles that ink their backgrounds, and ``False`` is part of the design, such as a
+    stripe on a collar.
     """
 
     tracked = (*Cel.tracked, "path", "fill", "stroke", "stroke_width", "drawn")
@@ -313,8 +351,14 @@ class Shape(Cel):
         stroke_width: float = 0.04,
         taper: str | None = None,
         clip: bool = False,
+        role: str = "color",
+        inked: bool | str = True,
         **kwargs,
     ):
+        if role not in ("color", "shade", "light", "ink", "cast"):
+            raise ValueError(f"unknown role {role!r}, use color, shade, light, ink or cast")
+        if inked not in (True, False, "scenery"):
+            raise ValueError(f"unknown value {inked!r} for inked, use True, False or 'scenery'")
         if taper not in (None, "start", "end", "both"):
             raise ValueError(f"unknown taper {taper!r}, use 'start', 'end' or 'both'")
         super().__init__(*children, **kwargs)
@@ -324,6 +368,8 @@ class Shape(Cel):
         self.stroke_width = stroke_width
         self.taper = taper
         self.clip = clip
+        self.role = role
+        self.inked = inked
         #: How much of the line is drawn, from 0 to 1.
         self.drawn = 1.0
 
@@ -344,33 +390,21 @@ class Shape(Cel):
     def _bounded_children(self):
         return [] if self.clip else self.children
 
-    def draw(self, canvas):
-        outline = self.path.to_skia()
+    def draw(self, canvas, brush):
+        if not brush.shows(self.role):
+            return
+        outline = brush.bend(self.path).to_skia()
         if self.fill is not None:
-            canvas.drawPath(outline, _paint(self.fill))
+            brush.draw_fill(canvas, outline, self.fill, self.role)
         if self.clip and self.children:
             canvas.save()
             canvas.clipPath(outline, True)
-            self.draw_children(canvas)
+            self.draw_children(canvas, brush)
             canvas.restore()
         if self.stroke is not None and self.stroke_width > 0 and self.drawn > 0:
-            self._draw_line(canvas, outline)
+            brush.draw_line(canvas, self)
         if not self.clip:
-            self.draw_children(canvas)
-
-    def _draw_line(self, canvas, outline):
-        paint = _paint(self.stroke)
-        if self.taper:
-            line = self.path.ribbon(self.stroke_width, self.taper, end=min(self.drawn, 1))
-            canvas.drawPath(line, paint)
-            return
-        paint.setStyle(skia.Paint.kStroke_Style)
-        paint.setStrokeWidth(self.stroke_width)
-        paint.setStrokeCap(skia.Paint.kRound_Cap)
-        paint.setStrokeJoin(skia.Paint.kRound_Join)
-        if self.drawn < 1:
-            paint.setPathEffect(skia.TrimPathEffect.Make(0, self.drawn))
-        canvas.drawPath(outline, paint)
+            self.draw_children(canvas, brush)
 
 
 class Circle(Shape):
@@ -410,44 +444,47 @@ class Image(Cel):
         if not FilePath(file).is_file():
             raise FileNotFoundError(f"no such image: {file}")
         self.image = skia.Image.open(str(file))
+        self._graded: dict = {}
         self.height = height
 
     def __deepcopy__(self, memo):
         # A Skia image cannot be copied and never changes, so copies share it.
         memo[id(self.image)] = self.image
+        memo[id(self._graded)] = self._graded
         duplicate = self.__class__.__new__(self.__class__)
         memo[id(self)] = duplicate
         duplicate.__dict__.update(copy.deepcopy(self.__dict__, memo))
         return duplicate
 
+    def _in(self, palette) -> skia.Image:
+        """The picture in a style's colours."""
+        if palette not in self._graded:
+            pixels = self.image.toarray(colorType=skia.kRGBA_8888_ColorType) / 255.0
+            pixels = (palette.apply(pixels) * 255).round().astype(np.uint8)
+            graded = skia.Image.fromarray(pixels, colorType=skia.kRGBA_8888_ColorType)
+            self._graded[palette] = graded
+        return self._graded[palette]
+
     def local_bounds(self):
         w, h = self.height * self.image.width() / self.image.height() / 2, self.height / 2
         return [(-w, -h, w, h)]
 
-    def draw(self, canvas):
+    def draw(self, canvas, brush):
         left, bottom, right, top = self.local_bounds()[0]
         canvas.save()
         canvas.scale(1, -1)  # Image rows run downwards.
         target = skia.Rect.MakeLTRB(left, bottom, right, top)
         sampling = skia.SamplingOptions(skia.CubicResampler.Mitchell())
-        canvas.drawImageRect(self.image, target, sampling, skia.Paint(AntiAlias=True))
+        canvas.drawImageRect(
+            self._in(brush.style.palette), target, sampling, skia.Paint(AntiAlias=True)
+        )
         canvas.restore()
-        self.draw_children(canvas)
+        self.draw_children(canvas, brush)
 
 
 def _half_size(cel: Cel) -> np.ndarray:
     left, bottom, right, top = cel.bounds()
     return np.array([(right - left) / 2, (top - bottom) / 2])
-
-
-def _paint(value) -> skia.Paint:
-    paint = skia.Paint(AntiAlias=True)
-    if isinstance(value, Gradient):
-        paint.setShader(value.shader())
-        paint.setDither(True)
-    else:
-        paint.setColor(to_skia(value))
-    return paint
 
 
 def skia_matrix(m: np.ndarray) -> skia.Matrix:

@@ -75,6 +75,86 @@ These parts are different, because anime needs them:
   as a child and it cannot spill over the edge.
 - **The camera is a multiplane camera.** Give a background a lower `parallax` and it moves less.
 
+## Art styles
+
+![One shot in six art styles](docs/styles.png)
+
+A scene says what happens. A `Style` says how it is drawn, so you can change the look without
+touching the scene:
+
+```python
+class Duel(Scene):
+    style = "manga"
+```
+
+```console
+$ animanim duel.py Duel --style watercolor
+```
+
+The presets are `modern` (the default), `retro`, `manga`, `watercolor`, `sketch`, `poster`, `chibi`
+and `cinematic`. A style is plain data in seven parts:
+
+| Part | Controls |
+| --- | --- |
+| `line` | Width, colour, pen pressure, wobble, breaks, lines that "boil", pencil strokes, outlines on or off |
+| `shading` | Hard, soft, hatched, dotted or no shadows |
+| `palette` | Saturation, contrast, tint, a ramp of colours, or a limited set of inks |
+| `scenery` | A second palette for backgrounds only, so that characters stand out from them |
+| `finish` | Paper, watercolour wash, film grain, bloom, vignette, halftone |
+| `face` | Proportions: eyes, chin, head size, lashes, nose, mouth |
+| `on` | How many frames each drawing is held for |
+
+To encode a style of your own, start from the nearest preset and change what differs:
+
+```python
+noir = styles.MANGA.but(
+    line={"width": 1.6},
+    finish={"halftone": 0, "grain": 0.5, "vignette": 0.8},
+    face={"eye_height": 0.75, "chin": 1.2},
+)
+noir.save("noir.json")
+```
+
+The file works with `--style noir.json` and `Style.load("noir.json")`. A file can also name a
+`"base"` preset and list only its changes:
+
+```json
+{"base": "retro", "line": {"width": 0.5}, "on": 3}
+```
+
+Set `self.style` between `play` calls to change style partway through, or pass `style=` to one cel
+to draw only that cel differently. In a single cel's style, `finish` and `on` have no effect,
+because they belong to the whole frame.
+
+### One drawing style, several lighting set-ups
+
+![The cinematic preset, a cast shadow, and its red, blue and pale set-ups](docs/cinematic.png)
+
+A film keeps one way of drawing and changes the light from shot to shot. `cinematic` is built like
+that: thin broken lines, flat colour, realistic faces, and muted scenery. Three variants keep the
+drawing and swap the colours: `cinematic-red`, `cinematic-blue` and `cinematic-pale`. Make more with
+`but`:
+
+```python
+sunset = styles.CINEMATIC.but(
+    palette={"tint": "#ff8a4a", "tint_amount": 0.15},
+    scenery={
+        "ramp": ("#241626", "#8a3b4a", "#e8804a", "#ffd9a0"),
+        "brightness": 0,
+        "tint_amount": 0,
+    },
+)
+```
+
+A variant can also apply to one character, as in
+`Character(design, style="cinematic-red")` for the figures behind the lead. A large hard shadow
+across the face is part of the acting, so it is a number on the character:
+`hero.animate.set(cast=0.6)`, or a negative number for the other side. The style decides its colour
+with `shading.cast`. See [examples/cinematic.py](examples/cinematic.py).
+
+In your own shapes, mark shadows with `role="shade"` and highlights with `role="light"`, so that
+styles can redraw them.
+
 ## Characters
 
 ![The built-in expressions](docs/expressions.png)
@@ -84,11 +164,62 @@ These parts are different, because anime needs them:
 with all three. `idle()` adds breathing, blinking and hair that follows the wind and lags behind
 movement.
 
+### Any angle
+
+![Sixteen angles of one character](docs/turnaround.png)
+
+A character can face any direction. Give the angle in degrees, where 0 faces the viewer, 90 the right
+of the screen, and 180 away. A second number looks up or down:
+
+```python
+hero.turn_to(45)
+self.play(hero.animate(run_time=1.5).turn_to(180, pitch=10))
+```
+
+The head, hair and body are `Solid` shapes, each given by three curves: half of the front view, and
+the front and back edges of the side view. The outline is worked out from the solid, and the eyes,
+mouth, fringe and clothes are drawn once from the front and laid on its surface. Every expression,
+art style and design therefore works at every angle, and turns are smooth.
+
+The finished frame matters more than the solid, so the drawing cheats the way an illustrator does.
+The tables `_CHEATS` and `_SLIDES` in [character.py](src/animanim/character.py) say how, angle by
+angle: the whole head shifts, the eyes, nose, mouth and ears slide away from where a real head would
+have them, and the nose sharpens in profile. Eyes and ears are flat drawings with a width for each
+angle, in `_EYES` and `_EAR`, so the far eye never runs over the edge of the face. The locks of hair
+in `_LOCKS` are laid around the head and cut where they pass out of sight.
+
+To match a reference, [compare_face.py](tools/compare_face.py) measures the drawing against
+landmarks read off a picture, prints the differences in percent of the head, and lays one over the
+other. Change the tables and run it again until nothing stands out:
+
+```console
+$ python tools/compare_face.py reference.json --character examples/turnaround.py:KAITO
+```
+
+To keep a face from looking uncanny, [check_anatomy.py](tools/check_anatomy.py) compares it with a
+real human face turned to the same angle. It doesn't ask for human proportions, because anime
+departs from them on purpose. It checks that the nose, mouth and far eye move as they should when
+the head turns, that the edge of the cheek is smooth, and that the eye and mouth look right from the
+side. The same check runs on every art style in the tests:
+
+```console
+$ python tools/check_anatomy.py --character examples/turnaround.py:KAITO --style cinematic
+```
+
+The human face in `tools/human_face.json` is the canonical face mesh of
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), under the Apache
+License 2.0.
+
 `Design` changes the look:
 
 ```python
 ren = Character(Design(hair="#d9803f", eyes="#3fa06a", hair_style="short", scarf="#f0c34a"))
 ```
+
+`hair_style` is `long`, `short`, `messy`, `loose` or `tied`, and `outfit` is `sailor` or `shirt`.
+`shoulders` makes a character slighter (0.9) or broader (1.05). `iris` and `lids` make the irises
+smaller and the eyes narrower. A style chooses between a slim body
+and natural proportions with `face={"build": 1}`.
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.
 

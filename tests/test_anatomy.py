@@ -1,0 +1,43 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+from animanim import Character, Design, styles
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+import check_anatomy
+
+
+@pytest.mark.parametrize("name", sorted(styles.STYLES))
+def test_faces_turn_like_human_faces(name):
+    _, problems = check_anatomy.check(Design(hair_style="tied"), styles.STYLES[name])
+    assert not problems
+
+
+def test_the_check_finds_a_misplaced_nose():
+    style = styles.CINEMATIC
+    odd = style.but(face={"nose_level": -0.4})
+    _, problems = check_anatomy.check(Design(), odd, angles=(0,))
+    assert any(problem.startswith("nose height") for problem in problems)
+
+
+def test_the_iris_is_at_the_front_of_an_eye_seen_from_the_side():
+    hero = Character().turn_to(90)
+    hero.prepare(styles.CINEMATIC)
+    back, front = check_anatomy.measure(hero, 90)["near"]
+    assert sum(x for x, _ in hero._marks["iris"][-1]) / len(
+        hero._marks["iris"][-1]
+    ) > back + 0.65 * (front - back)
+
+
+@pytest.mark.parametrize("hair", ["long", "short", "messy", "loose", "tied"])
+@pytest.mark.parametrize("name", ["modern", "retro", "chibi", "cinematic"])
+def test_nothing_cuts_into_the_eyes(hair, name):
+    clipped = {}
+    for yaw in (-90, -76, -58, -40, -20, 0, 28, 50, 64, 84):
+        hero = Character(Design(hair_style=hair)).turn_to(yaw)
+        hero.prepare(styles.STYLES[name])
+        if found := check_anatomy.clipped_eyes(hero):
+            clipped[yaw] = found
+    assert not clipped
