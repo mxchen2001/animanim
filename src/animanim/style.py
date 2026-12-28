@@ -159,8 +159,12 @@ class Face:
     """The proportions of a character. Each number multiplies the standard one."""
 
     head: float = 1.0
+    #: How wide the skull is, under the hair.
+    width: float = 1.0
     chin: float = 1.0
     jaw: float = 1.0
+    #: The body: 0 is slim, for a large head, and 1 has natural proportions.
+    build: float = 0.0
     #: The thickness of the neck, and how far it raises the head, in head units.
     neck: float = 1.0
     neck_length: float = 0.0
@@ -183,6 +187,8 @@ class Face:
     #: Moves the brows up or down, in head units.
     brow_level: float = 0.0
     nose: float = 1.0
+    #: Moves the nose up or down, in head units.
+    nose_level: float = 0.0
     #: Draw the nose as two nostrils instead of one stroke.
     nostrils: bool = False
     #: Draw blushes as pen strokes instead of a soft glow.

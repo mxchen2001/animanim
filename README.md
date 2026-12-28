@@ -182,9 +182,9 @@ mouth, fringe and clothes are drawn once from the front and laid on its surface.
 art style and design therefore works at every angle, and turns are smooth.
 
 The finished frame matters more than the solid, so the drawing cheats the way an illustrator does.
-The table `_CHEATS` in [character.py](src/animanim/character.py) sharpens the nose in profile, keeps
-the far eye wide for longer, and swings the fringe round to cover the brow.
-[examples/turnaround.py](examples/turnaround.py) draws the sheet above.
+The tables `_CHEATS` and `_SLIDES` in [character.py](src/animanim/character.py) say how, angle by
+angle: the eyes, brows, nose, mouth and ears slide away from where a real head would have them, the
+nose sharpens in profile, and the far eye keeps its shape as it nears the edge of the face.
 
 `Design` changes the look:
 
@@ -193,6 +193,8 @@ ren = Character(Design(hair="#d9803f", eyes="#3fa06a", hair_style="short", scarf
 ```
 
 `hair_style` is `long`, `short`, `messy`, `loose` or `tied`, and `outfit` is `sailor` or `shirt`.
+`shoulders` makes a character slighter (0.9) or broader (1.05). A style chooses between a slim body
+and natural proportions with `face={"build": 1}`.
 
 To build your own rig, subclass `Rig`, list its numbers in `params`, and draw it in `pose`.
 

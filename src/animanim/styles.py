@@ -77,9 +77,12 @@ CINEMATIC = Style(
     scenery=Palette(saturation=0.5, contrast=0.8, brightness=-0.24, tint="#1b2f3a",
                     tint_amount=0.38),
     finish=Finish(texture=0.12, grain=0.16, bloom=0.2, vignette=0.4),
-    face=Face(head=0.86, chin=1.17, jaw=0.93, neck=1.4, neck_length=0.2, neck_lines=True,
-              eye_width=0.82, eye_height=0.37, iris=0.68, glint=0, flat_iris=True, lashes=0.7,
-              lower_lashes=True, brows=0.42, brow_level=0.02, nostrils=True, blush_lines=True,
+    face=Face(head=0.86, build=1.0, width=0.95, chin=1.17, jaw=0.93, neck=1.4, neck_length=0.2,
+              neck_lines=True,
+              eye_width=0.8, eye_spacing=0.95, eye_height=0.37, iris=0.68, glint=0,
+              flat_iris=True, lashes=0.7,
+              lower_lashes=True, brows=0.42, brow_level=0.02, nose_level=-0.07, nostrils=True,
+              blush_lines=True,
               mouth=0.86, mouth_curve=0.55, fringe_shadow=0.45),
 )  # fmt: skip
 

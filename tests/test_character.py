@@ -170,3 +170,33 @@ def test_no_hair_goes_missing_in_profile(config):
     for yaw in (267, 268):
         moved = (abs(shot(yaw) - shot(yaw + 2)).max(axis=2) > 60).mean()
         assert moved < 0.04
+
+
+def test_parts_of_the_face_slide_with_the_camera():
+    hero = Character().turn_to(35)
+    hero.prepare(styles.CINEMATIC)
+    right = hero._slide("face")[0]
+    hero.turn_to(-35).prepare(styles.CINEMATIC)
+    assert right > 0 and hero._slide("face")[0] == -right
+    hero.turn_to(0).prepare(styles.CINEMATIC)
+    assert hero._slide("ear") == (0, 0)
+
+
+@pytest.mark.parametrize("yaw", [30, 38, 39, 50, 60])
+def test_the_far_eye_stays_on_the_face(yaw):
+    hero = Character().turn_to(yaw)
+    hero.prepare(styles.CINEMATIC)
+    assert hero._eye_seen(1)
+    middle = hero._on_head([(0.45, -0.21)], part="far eye")[0]
+    edge = max(p[0] for p in hero.skull.outline(hero.view) if abs(p[1] - middle[1]) < 0.1)
+    assert middle[0] < edge + hero._slide("face")[0]
+
+
+def test_build_and_shoulders_shape_the_body():
+    def width(face, **design):
+        hero = Character(Design(**design))
+        hero.prepare(styles.MODERN.but(face=face))
+        return max(x + half for _, x, half, *_ in hero.frame["arm"])
+
+    assert width({"build": 1}) > width({}) + 0.1
+    assert width({"build": 1}, shoulders=0.9) < width({"build": 1})

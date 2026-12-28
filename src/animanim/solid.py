@@ -98,8 +98,13 @@ class Solid:
             for p, q in zip(points, zip(x.tolist(), y.tolist(), strict=True), strict=True)
         ]
 
-    def band(self, start: float, end: float, top: float, low: float, view: View) -> list[list]:
-        """The parts of a strip between two angles and two heights that face the viewer."""
+    def band(
+        self, start: float, end: float, top: float, low: float, view: View, slope=(0, 0)
+    ) -> list[list]:
+        """The parts of a strip between two angles and two heights that face the viewer.
+
+        ``slope`` is how far the top and the bottom of the strip drop at the front.
+        """
         left, right = (float(v) for v in self.visible((top + low) / 2, view))
         parts = []
         for turn in (-TAU, 0, TAU):
@@ -110,8 +115,8 @@ class Solid:
             upper, lower = (
                 [Corner(*p) if i in (0, 8) else p
                  for i, p in enumerate(zip(*(v.tolist() for v in view.project(
-                     *self.at(around, np.full(9, y)))[:2]), strict=True))]
-                for y in (top, low)
+                     *self.at(around, y - drop * (1 + np.cos(around)) / 2))[:2]), strict=True))]
+                for y, drop in zip((top, low), slope, strict=True)
             )  # fmt: skip
             parts.append([*upper, *reversed(lower)])
         return parts
