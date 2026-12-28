@@ -210,6 +210,22 @@ The human face in `tools/human_face.json` is the canonical face mesh of
 [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), under the Apache
 License 2.0.
 
+To see if a face has the proportions of anime, [check_anime.py](tools/check_anime.py) compares it
+with a corpus of 18 anime faces. It prints the range of each proportion at each angle, what lies
+outside it, and which faces are the most alike. With `--tune` it also works out the `Face` values
+that come closest to the middle of the corpus, or of the faces named after `--like`:
+
+```console
+$ python tools/check_anime.py --character examples/turnaround.py:KAITO --style modern --tune -o faces.png
+```
+
+The corpus is `tools/anime_faces.json`. It holds measurements only, with the source and licence of
+every face, and no pictures. Ten are 3D characters by the VRoid Project, read at nine angles from
+the front to profile. Eight are drawings, read by eye, and most of them face forwards. The 3D heads
+don't cheat the way drawings do, so for turned heads take the ranges as a guide. Add a drawing to
+`tools/anime_drawings.json` and rebuild the corpus with
+[build_corpus.py](tools/build_corpus.py), or keep it to yourself and pass it with `--extra`.
+
 `Design` changes the look:
 
 ```python
