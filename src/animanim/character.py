@@ -37,9 +37,9 @@ class Design:
     outfit: str = "sailor"  # "sailor" or "shirt", with the scarf colour used for its tie
     ahoge: bool = True  # the lock that stands up on top of the head
     line: str = "#3a2436"
-    #: How broad the shoulders and chest are. About 0.93 is slight and 1.05 is broad.
     iris: float = 1.0  # Small irises look hard or tired.
     lids: float = 1.0  # How far the eyes are open at rest.
+    #: How broad the shoulders and chest are. About 0.93 is slight and 1.05 is broad.
     shoulders: float = 1.0
     #: Proportions for this character, instead of the ones in the art style.
     face: Face | None = None
@@ -356,7 +356,7 @@ class Character(Rig):
         ends = hem
         if style == "messy" and self._turned < 95:  # Its ends show as tufts along the outline.
             low = -0.2 if self._turned < _TUCKED else -0.96
-            hem = [(angle, low) for angle in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+            hem = _hem(23, low - 0.12, low + 0.08)
             ends = hem if self._turned > 60 else ends
 
         def edge(y):
@@ -528,9 +528,9 @@ class Character(Rig):
                     if size_ < 0.05 or not front and self._turned >= _TUCKED:
                         continue
                 (x0, x1, x2), (y0, y1, y2), _ = view.project(*self.cap.at(angle, rows, -0.02))
-                tip = C(x1 + out * size_ * 0.52, y1 + (rise - 0.62) * size_)
-                over = ((x0 + tip.x) / 2 + out * 0.08 * size_, (y0 + tip.y) / 2 + 0.1 * size_)
-                under = ((x2 + tip.x) / 2 - out * 0.02 * size_, (y2 + tip.y) / 2 + 0.08 * size_)
+                tip = C(x1 + out * size_ * 0.5, y1 + (rise - 0.72) * size_)
+                over = ((x0 + tip.x) / 2 + out * 0.05 * size_, (y0 + tip.y) / 2 + 0.05 * size_)
+                under = ((x2 + tip.x) / 2, (y2 + tip.y) / 2 + 0.02 * size_)
                 (near if front else away).append(Path.smooth(
                     [C(x0, y0), over, tip, under, C(x2, y2), C(x2 - out * 0.12, y2 + 0.14),
                      C(x0 - out * 0.09, y0)], closed=True))  # fmt: skip
@@ -541,7 +541,7 @@ class Character(Rig):
         front = 1 if self.view.sin > 0 else -1
         angle = self.cap.visible(-0.1, self.view)[1 if front > 0 else 0]
         x = float(self.view.project(*self.cap.at(angle, -0.1))[0])
-        tips = [C(1, 0.55), C(0.98, -0.3), (0.93, -0.12), C(0.87, -0.42), (0.81, -0.16),
+        tips = [C(1, 0.55), C(0.98, -0.3), C(0.94, -0.1), C(0.87, -0.42), C(0.84, -0.14),
                 C(max(0.75, inner), -0.5), C(inner, -0.2), C(inner, 0.55)]  # fmt: skip
         return Path.smooth([type(p)(p[0] * x, p[1] * (long if p[1] < 0 else 1))
                             if isinstance(p, C) else (p[0] * x, p[1] * long)
@@ -919,11 +919,18 @@ class Character(Rig):
                 y -= 0.07 * min(turned / 35, 1)
             long = np.clip((turned - 10) / 25, 0, 1) if self.face.nostrils else 0.0
             tip = min(x * front + (0.03 + 0.05 * long) * size, edge)
-            line = [(tip - (0.03 + 0.02 * long) * size, y + (0.04 + 0.12 * long) * size),
-                    (tip, y + 0.005 * size), (tip - 0.035 * size, y - 0.04 * size)]  # fmt: skip
-            line = [(px * front, py) for px, py in line]
-            self._marks["nose"] += line
-            self.head.attach(self._ink(line, thin, stroke=ink))
+            lines = [[(tip - 0.03 * size, y + 0.04 * size), (tip, y + 0.005 * size),
+                      (tip - 0.035 * size, y - 0.04 * size)]]  # fmt: skip
+            if self.face.nostrils:  # Two straight strokes: the bridge, and the wing under it.
+                lines = [
+                    [(tip - 0.075 * size, y + 0.2 * size), (tip - 0.01, y + 0.07 * size)],
+                    [(tip, y + 0.035 * size), (tip - 0.055 * size, y - 0.035 * size)],
+                ]
+                lines = lines[1:] if long < 0.5 else lines
+            for line in lines:
+                line = [(px * front, py) for px, py in line]
+                self._marks["nose"] += line
+                self.head.attach(self._ink(line, thin, stroke=ink))
 
     def _edge(self, y):
         """How far the face reaches, on the side it is turned to, at a height or several."""
@@ -981,8 +988,8 @@ class Character(Rig):
             eyes.attach(white, self._ink(lower[1:], 0.026))
             if face.lower_lashes:
                 for (x, y), lean in zip(lower[1:], (-0.01, 0.0, 0.015, 0.03), strict=True):
-                    hair = [(x, y - 0.012), (x + lean * side * narrow, y - 0.05)]
-                    eyes.attach(self._ink(hair, 0.018, "end"))
+                    hair = [(x, y - 0.014), (x + lean * side * narrow, y - 0.042)]
+                    eyes.attach(self._ink(hair, 0.014, "end"))
             crease = [(x, y + 0.04 + 0.09 * face.eye_height) for x, y in upper[1:]]
             eyes.attach(self._ink(crease, 0.02, stroke=mix_color(self.line, self.skin, 0.3)))
         # The upper lash is the heaviest line in the face, and flicks out at the corner.
@@ -1049,7 +1056,8 @@ class Character(Rig):
     def _pose_brow(self, side: int):
         lift = self.brow_height * 0.1
         slope = self.brow_angle * 0.12
-        points = [(0.22, 0.24 - slope), (0.46, 0.32 - slope * 0.1), (0.72, 0.24 + slope * 0.7)]
+        arch = 0.24 + 0.08 * self.face.brow_arch
+        points = [(0.22, 0.24 - slope), (0.46, arch - slope * 0.1), (0.72, 0.24 + slope * 0.7)]
         spread = self.face.eye_spacing
         lift += self.face.eye_level + self.face.brow_level + 0.3 * (self.face.eye_height - 1)
         points = [(x * spread * side, y + lift) for x, y in points]
@@ -1136,7 +1144,7 @@ class Character(Rig):
         if far:  # Behind the face, it fills the space from the cheek to the edge of the head.
             beside = side * np.interp(np.abs(angle), [37, 90], [42, 88]) - yaw
             angle += (beside - angle) * min(turned / 30, 1)
-            y = np.where(y < 0.3, 0.3 + (y - 0.3) * np.clip((78 - turned) / 18, 0, 1), y)
+            y = 0.9 + (y - 0.9) * np.clip((78 - turned) / 18, 0, 1)
         elif kind == "side":
             angle += side * np.interp(turned, *_LOCK_TURNS["side"])
         else:
@@ -1266,6 +1274,25 @@ class Character(Rig):
             if len(run) > 1:
                 self.head.attach(self._ink(run, 0.036))
 
+    def _fill_forehead(self):
+        """In profile the strand stands off the forehead, so hair shows in the gap behind it."""
+        front = 1 if self.view.sin > 0 else -1
+        for _, kind, points, _ in self._drawn_locks() if self._turned > _LOST else ():
+            if kind != "strand":
+                continue
+            xy = np.array([tuple(p) for p in [*points, points[0]]]) * (front, 1)
+            rows, gap = np.linspace(0.9, -0.1, 41), []
+            for y, edge in zip(rows, self._edge(rows), strict=True):
+                (x0, y0), (x1, y1) = xy[:-1].T, xy[1:].T
+                cut = (y0 > y) != (y1 > y)
+                x = x0[cut] + (y - y0[cut]) * (x1 - x0)[cut] / (y1 - y0)[cut]
+                if len(x) and x.min() > edge:
+                    gap.append((edge - 0.005, x.min() + 0.02, y))
+            if len(gap) > 2:
+                ring = [(a, y) for a, _, y in gap] + [(b, y) for _, b, y in reversed(gap)]
+                ring = Path.smooth([C(x * front, y) for x, y in ring], closed=True)
+                self.head.attach(Shape(ring, fill=self.hair))
+
     def _pose_strokes(self):
         """Pen strokes that follow the hair up from the gaps between the locks."""
         for behind, kind, points, root in self._drawn_locks():
@@ -1285,6 +1312,7 @@ class Character(Rig):
         ink = {"stroke": self.line, "stroke_width": 0.032}
         self.head.attach(self._near_hair)
         if style in _LOCKS:
+            self._fill_forehead()
             self._pose_locks(far=False)
             self._pose_strokes()
             locks = ()
@@ -1525,7 +1553,7 @@ _SLIM = {
     "tie": [(-1.94, -2.24)],  # The top and bottom of the knot.
 }  # fmt: skip
 _FULL = {
-    "neck": [(-0.5, 0, 0.3, -0.16, 0.32), (-1.2, 0, 0.29, -0.26, 0.31),
+    "neck": [(-0.2, 0, 0.3, -0.14, 0.32), (-1.2, 0, 0.29, -0.26, 0.31),
              (-1.5, 0, 0.34, -0.3, 0.36)],
     "arm": [(-1.7, 1.03, 0.07, -0.24, 0.1), (-1.82, 1.09, 0.22, -0.25, 0.28),
             (-1.96, 1.18, 0.29, -0.26, 0.37), (-2.2, 1.3, 0.34, -0.28, 0.43),
@@ -1632,7 +1660,7 @@ _OPENING = {
         [140, 139, 138, 137, 132, 112, 74, 34, 0],
     ),  # fmt: skip
     "short": _EARS_SHOW,
-    "tied": ([-0.72, -0.3, 0.0, 0.1, 0.3, 0.72, 0.85], [116, 111, 103, 86, 62, 34, 0]),
+    "tied": ([-0.72, -0.3, 0.0, 0.1, 0.3, 0.72, 0.85], [130, 118, 103, 86, 62, 34, 0]),
 }
 
 # The lower edge of the hair: how many points, and the heights they reach down to and rise to.
@@ -1751,7 +1779,7 @@ _LOCKS = {
     "messy": _spiky([
         (-138, -0.42), (-130, -0.3), (-122, -0.4), (-112, -0.28), (-98, -0.4), (-89, -0.22),
         (-77, -0.44), (-70, -0.3), (-57, -0.28), (-52, -0.12), (-41, -0.12), (-36, 0.06),
-        (-30, -0.02), (-20, -0.1), (-15, 0.06), (-6, -0.17), (17, -0.13), (22, 0.04),
+        (-30, -0.02), (-20, -0.1), (-15, 0.06), (-3, -0.17), (14, -0.13), (22, 0.04),
         (32, -0.08), (36, 0.05), (42, -0.03), (53, -0.28), (59, -0.15), (69, -0.36),
         (77, -0.24), (89, -0.44), (97, -0.26), (112, -0.36), (121, -0.28), (130, -0.4),
         (138, -0.32),
@@ -1768,9 +1796,9 @@ _LOCKS = {
                     C(62, 0.95), (30, 0.95)]),
         ("strand", [C(-19, 0.95), (-17, 0.62), (-10, 0.2), (3, -0.4), (12, -0.8), C(16, -1.2),
                     (19, -0.75), (14, -0.2), (6, 0.3), C(1, 0.68), C(1, 0.95), (-9, 0.95)]),
-        ("side", [C(41, 0.9), (39, 0.4), (37, -0.1), (40, -0.7), C(52, -1.24), (51, -0.8),
-                  C(52, -0.42), (57, -0.9), C(68, -1.3), (66, -0.8), C(67, -0.3), (73, -0.7),
-                  C(84, -1.12), (88, -0.7), (94, -0.2), C(98, 0.2), C(98, 0.9), (65, 0.9)]),
+        ("side", [C(41, 0.9), (39, 0.4), (37, -0.1), (39, -0.75), C(47, -1.42), (52, -0.95),
+                  C(52, -0.42), (59, -0.95), C(62, -1.5), (69, -0.9), C(67, -0.3), (76, -0.75),
+                  C(78, -1.3), (89, -0.75), (94, -0.2), C(98, 0.2), C(98, 0.9), (65, 0.9)]),
     ],
 }  # fmt: skip
 _LOCKS["loose"] = _LOCKS["tied"]

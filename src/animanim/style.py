@@ -188,6 +188,8 @@ class Face:
     brows: float = 1.0
     #: Moves the brows up or down, in head units.
     brow_level: float = 0.0
+    #: How far the brows arch. 0 draws them straight, which looks calm.
+    brow_arch: float = 1.0
     nose: float = 1.0
     #: Moves the nose up or down, in head units.
     nose_level: float = 0.0
