@@ -104,6 +104,7 @@ class Brush:
         return not (
             (role == "shade" and shading.kind == "none")
             or (role == "light" and not shading.highlights)
+            or (role == "rim" and not (shading.highlights if shading.rim is None else shading.rim))
         )
 
     def _pattern_paint(self, canvas, shading) -> skia.Paint:

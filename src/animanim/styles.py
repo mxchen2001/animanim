@@ -124,6 +124,17 @@ CINEMATIC_PALE = CINEMATIC.but(
     finish={"vignette": 0, "bloom": 0.35},
 )
 
+#: The shade of an alley at noon: figures in a dim, warm grey with a thin bright edge, very fine
+#: lines, and a street behind them that is so bright it turns white.
+CINEMATIC_SHADE = CINEMATIC.but(
+    line={"width": 0.42},
+    shading={"rim": True, "skin": "#d6bcc4"},
+    palette={"saturation": 0.9, "contrast": 1.0},
+    scenery={"saturation": 0.8, "contrast": 1.0, "brightness": 0, "tint": None},
+    face={"brows": 1.25},
+    finish={"texture": 0.05, "grain": 0.06, "bloom": 0.3, "vignette": 0.22},
+)
+
 STYLES: dict[str, Style] = {
     "modern": MODERN,
     "retro": RETRO,
@@ -138,4 +149,5 @@ STYLES: dict[str, Style] = {
     "cinematic-red": CINEMATIC_RED,
     "cinematic-blue": CINEMATIC_BLUE,
     "cinematic-pale": CINEMATIC_PALE,
+    "cinematic-shade": CINEMATIC_SHADE,
 }

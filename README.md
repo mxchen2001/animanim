@@ -132,9 +132,9 @@ because they belong to the whole frame.
 ![The cinematic preset, a cast shadow, and its red, blue and pale set-ups](docs/cinematic.png)
 
 A film keeps one way of drawing and changes the light from shot to shot. `cinematic` is built like
-that: thin broken lines, flat colour, realistic faces, and muted scenery. Three variants keep the
-drawing and swap the colours: `cinematic-red`, `cinematic-blue` and `cinematic-pale`. Make more with
-`but`:
+that: thin broken lines, flat colour, realistic faces, and muted scenery. Four variants keep the
+drawing and change the light: `cinematic-red`, `cinematic-blue`, `cinematic-pale` and
+`cinematic-shade`, which has finer lines and a thin bright edge. Make more with `but`:
 
 ```python
 sunset = styles.CINEMATIC.but(
@@ -328,7 +328,7 @@ drawing to `tools/anime_drawings.json` and rebuild the corpus with
 ren = Character(Design(hair="#d9803f", eyes="#3fa06a", hair_style="short", scarf="#f0c34a"))
 ```
 
-`outfit` is `sailor` or `shirt`. `shoulders` makes a character slighter (0.9) or broader (1.05). `iris` and `lids` make the irises
+`outfit` is `sailor`, `shirt` or, on an inked character, `polo`. `shoulders` makes a character slighter (0.9) or broader (1.05). `iris` and `lids` make the irises
 smaller and the eyes narrower. A style chooses between a slim body
 and natural proportions with `face={"build": 1}`.
 
@@ -339,7 +339,7 @@ The head is built from separate parts, and any combination works:
 | Field | Built-in shapes |
 | --- | --- |
 | `head` | `soft`, `sharp`, or `drawn` for the one made of curves |
-| `hair_style` | `long`, `short`, `messy`, `loose` (also `bob`), `tied` (also `ponytail`), `buns`, `fluffy`, `cat`, `none` |
+| `hair_style` | `long`, `short`, `messy`, `loose` (also `bob`), `tied` (also `ponytail`), `buns`, `knot`, `fluffy`, `cat`, `none` |
 | `fringe` | the fringe of any hair style, or `none`. Left out, the hair keeps its own |
 | `face` | `gentle`, `bright`, `playful`, `kind`, `calm`, `cool`, `earnest` |
 | `eye_shape` | `round`, `wide`, `almond`, `narrow`, `upturned`, `droopy`, `sleepy` |
@@ -393,7 +393,23 @@ amount=0.68))` so that the dark falls on them too, as in [examples/cinematic.py]
 
 ![A character in a dark alley](docs/alley.png)
 
-Both are kinds of `Space`, which draws any `Box` you give it. The depth guide below knows how far
+`AlleyWall(seed=1)` is the same place seen like a film would shoot it: one worn wall close by on the
+left, with rusty pipes, vents and peeling paint, that runs away to a bright street. Its surfaces
+come from `worn`, which paints old plaster and rust on any `Box`.
+
+![One shot in the alley, with a raised fist and a thin edge of light](docs/alley_wall.png)
+
+[examples/alley.py](examples/alley.py) is this shot. It uses `aspect = 2.42` for the wide frame of a
+film, the `cinematic-shade` style, the short-sleeved `polo` outfit whose arms swing out with
+`set(arms=0.7)`, and a jointed `Hand`. A hand has the poses `open`, `relaxed`, `grip`, `fist` and
+`point`, and can be turned any way:
+
+```python
+fist = Hand("relaxed", skin=REN.skin)
+self.play(fist.animate.hold("fist", turn=28, bow=-48))
+```
+
+All three are kinds of `Space`, which draws any `Box` you give it. The depth guide below knows how far
 away each box is.
 
 

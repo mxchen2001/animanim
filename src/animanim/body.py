@@ -29,12 +29,12 @@ class BodyParts:
     def _pose_body(self):
         d, ink = self.design, 0.035
         shade = mix_color(d.top, "#8a86c4", 0.35)
-        low = self.frame["flap"][-1][1] - 0.04 if d.outfit == "shirt" else -2.35
+        low = self.frame["flap"][-1][1] - 0.04 if d.outfit != "sailor" else -2.35
         view, bust = self.stance, self.frame["bust"]
         facing = view.cos > -0.05
         collar = [C(-0.2, -1.3), (-0.4, -1.5), C(-0.62, -1.75), C(0, low), C(0.62, -1.75),
                   (0.4, -1.5), C(0.2, -1.3)]  # fmt: skip
-        if d.outfit != "shirt" and facing:
+        if d.outfit == "sailor" and facing:
             # An open collar shows a slim neck running into the shoulders.
             t = (1 - self.face.build) * np.clip((view.cos - 0.5) / 0.3, 0, 1)
             open_top = {1.3: (0.1, -1.56), 1.5: (0.36, -1.64)}
@@ -102,13 +102,13 @@ class BodyParts:
             path, fold = arms[near]
             line = {"stroke": self.line, "stroke_width": ink}
             self.body.attach(Shape(path, fold, fill=d.top, clip=True, **line))
-        if self.face.neck_lines and d.outfit == "shirt":
+        if self.face.neck_lines and d.outfit != "sailor":
             for side in (-1, 1):
                 for (x0, y0), (x1, y1) in _TENDONS:
                     tick = [(x0 * side, y0), (x1 * side, y1)]
                     if bust.seen(tick, view) == 1 and facing:
                         self.body.attach(self._ink(bust.wrap(tick, view), 0.024))
-        if d.outfit == "shirt":
+        if d.outfit != "sailor":
             self._pose_shirt(ink)
         else:
             self._pose_sailor(ink)

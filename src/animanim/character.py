@@ -36,6 +36,7 @@ from .parts import (
     MouthShape,
     pick,
 )  # fmt: skip
+from .polo import PoloParts
 from .rig import Rig
 from .sculpted import SculptedParts
 from .solid import View
@@ -79,7 +80,9 @@ class Design:
     mouth_shape: str | MouthShape = "plain"
     #: "round", "small", "pointed" or "none".
     ear_shape: str | EarShape = "round"
-    outfit: str = "sailor"  # "sailor" or "shirt", with the scarf colour used for its tie
+    #: "sailor", "shirt" with a tie, or "polo" with short sleeves. ``scarf`` colours the scarf, the
+    #: tie or the stripes. Only an inked character has the short sleeves.
+    outfit: str = "sailor"
     ahoge: bool = True  # the lock that stands up on top of the head
     line: str = "#3a2436"
     iris: float = 1.0  # Small irises look hard or tired.
@@ -103,8 +106,8 @@ class Design:
             if (value := getattr(self, name)) is not None:
                 pick(name.replace("_", " "), value, table)
         pick("face", self.face, FACES)
-        if self.outfit not in ("sailor", "shirt"):
-            raise ValueError(f"unknown outfit {self.outfit!r}, use 'sailor' or 'shirt'")
+        if self.outfit not in ("sailor", "shirt", "polo"):
+            raise ValueError(f"unknown outfit {self.outfit!r}, use 'sailor', 'shirt' or 'polo'")
 
     def but(self, **changes) -> Design:
         """The same design with some changes."""
@@ -160,7 +163,9 @@ FACE = {
 }  # fmt: skip
 
 
-class Character(InkedParts, SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig):
+class Character(
+    PoloParts, InkedParts, SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig
+):
     """An anime character. Animate it with ``express``, ``look``, ``set`` and any cel method::
 
         self.play(hero.animate.express("happy").look(0.5, 0))
@@ -181,6 +186,7 @@ class Character(InkedParts, SculptedParts, ExtraParts, HeadParts, HairParts, Bod
         "talk_width": 0,  # makes the speaking mouth narrower or wider
         "hair_sway": 0,  # the tips of the hair blown to the left or right
         "cast": 0,  # -1 to 1, a shadow falling across the figure from the left or right
+        "arms": 0.3,  # how far short-sleeved arms are held away from the sides, up to 1
         "breath": 0,  # 1 at the top of a breath
         "idle_blink": 0,  # used by ``idle``, so it does not disturb ``blink``
     }
@@ -300,7 +306,7 @@ class Character(InkedParts, SculptedParts, ExtraParts, HeadParts, HairParts, Bod
         elif self.hair_style.shell:
             self._pose_hair_shell()
         if self.inked:
-            self._pose_inked_body()
+            (self._pose_polo if self.design.outfit == "polo" else self._pose_inked_body)()
             self._pose_inked_head()
         else:
             self._pose_body()

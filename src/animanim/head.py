@@ -528,12 +528,14 @@ class HeadParts:
         tongue = circle_points(0, drop, width * 0.62, 0.11 * gape)
         teeth = [C(-width, y + 0.12), C(-width * 0.8, y - 0.005), (0, y - 0.022),
                  C(width * 0.8, y - 0.005), C(width, y + 0.12)]  # fmt: skip
+        # An inked mouth is darker, so that it reads as a hole and not as a colour.
+        hole, soft = ("#6a2737", "#a8545f") if self.inked else ("#8c2f43", "#f0828a")
         inside = Shape(
             Path.smooth(on([*top, *bottom]), closed=True),
-            Shape(Path.smooth(on(tongue), closed=True), fill="#f0828a"),
-            fill="#8c2f43", stroke=self.line, stroke_width=0.024, clip=True,
+            Shape(Path.smooth(on(tongue), closed=True), fill=soft),
+            fill=hole, stroke=self.line, stroke_width=0.024, clip=True,
         )  # fmt: skip
-        if gape > 0.35 and width > 0.12:
+        if gape > (0.1 if self.inked else 0.35) and width > 0.12:
             inside.attach(Shape(Path.smooth(on(teeth), closed=True), fill="white"))
         if gape > 1:
             teeth = [C(-width * 0.6, drop - 0.1), C(-width * 0.6, drop + 0.05), (0, drop + 0.028),

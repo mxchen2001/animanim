@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from animanim import Alley, Box, Config, Group, Railing, Rect, Scene, Space, Town, styles
+from animanim import Alley, AlleyWall, Box, Config, Group, Railing, Rect, Scene, Space, Town, styles
 from animanim.guides import GuideVideo
 from animanim.space import FOCUS, LENS, plate
 
@@ -66,6 +66,20 @@ def test_an_alley_has_walls_on_both_sides_and_a_bright_end(zoom):
     middle = frame[20:50, 112:128].mean()
     for side in (frame[:, :12], frame[:, -12:]):
         assert 8 < side.mean() < middle - 60
+
+
+def test_an_alley_wall_runs_from_a_dark_side_to_a_bright_street():
+    scene = Scene(Config(400, 166))
+    scene.style = styles.CINEMATIC_SHADE.but(finish=CLEAN)
+    scene.add(AlleyWall(seed=1))
+    frame = scene.snapshot()[..., :3].mean(axis=-1)
+    assert frame[:, :300].mean() < 60 and frame[:100, -12:].mean() > 170
+
+
+def test_the_distance_can_run_to_one_side():
+    thing = Box(-1, -1, 60, 2, 2, 0.1, painted)
+    frame = picture(Space(thing, horizon=0, middle=4))
+    assert abs(np.flatnonzero(frame[68, :, 0] > 128).mean() - (120 + 4 * 17)) < 1.5
 
 
 def test_an_alley_is_the_same_for_the_same_seed():

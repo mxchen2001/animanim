@@ -880,7 +880,7 @@ _STRANDS = {
 #: The sculpted hair of each style.
 _MESHES = {
     "long": "long", "short": "short", "messy": "messy", "loose": "bob", "tied": "ponytail",
-    "cat": "fluffy",
+    "knot": "ponytail", "cat": "fluffy",
 }  # fmt: skip
 #: Hair clips in the models, which look like stray locks in the colour of the hair.
 _CLIPS = {"long": (47, 48), "loose": (41, 42, 43), "bob": (41, 42, 43), "fluffy": (53, 65)}
@@ -964,12 +964,13 @@ def _styles() -> dict[str, HairStyle]:
     # A drawn head wears the nearest style that has been drawn.
     more = {
         "bob": drawn["loose"], "ponytail": drawn["tied"], "buns": drawn["tied"],
-        "fluffy": drawn["loose"], "cat": drawn["loose"].but(points=()),
+        "knot": drawn["tied"], "fluffy": drawn["loose"], "cat": drawn["loose"].but(points=()),
     }  # fmt: skip
     fringes = {
         name: drawn["long"].but(points=_FRINGES[name])
         for name in ("straight", "wispy", "shaggy", "swept", "parted")
     }
+    fringes["veil"] = fringes["parted"]
     more = {
         name: style.but(mesh=_MESHES.get(name, name), without=_CLIPS.get(name, ()))
         for name, style in more.items()

@@ -143,16 +143,17 @@ class Box(Group):
 
 class Space(Cel):
     """Boxes in perspective, far ones first. ``horizon`` is the height of eye level on the screen
-    while the camera is at rest.
+    while the camera is at rest, and ``middle`` is where across the screen the distance runs to.
 
     Add it to the scene itself, not to a group, because it follows the camera on its own.
     """
 
     scenery = True
 
-    def __init__(self, *boxes: Box, horizon: float = -1.0, backdrop: Cel | None = None, **kwargs):
+    def __init__(self, *boxes: Box, horizon: float = -1.0, backdrop: Cel | None = None,
+                 middle: float = 0.0, **kwargs):  # fmt: skip
         super().__init__(**{"z": -85, **kwargs, "parallax": 0})
-        self.horizon = horizon
+        self.horizon, self.middle = horizon, middle
         if backdrop is not None:
             self.attach(backdrop)
         self.backdrop = backdrop
@@ -168,7 +169,7 @@ class Space(Cel):
 
     def screen(self, x: float, y: float, distance: float) -> tuple[float, float]:
         """Where a point is on the screen while the camera is at rest."""
-        return LENS * x / distance, self.horizon + LENS * y / distance
+        return self.middle + LENS * x / distance, self.horizon + LENS * y / distance
 
     def follow(self, camera) -> None:
         self.look(camera.pos + camera.shake, camera.zoom, camera.rotation)
@@ -180,8 +181,14 @@ class Space(Cel):
         as much as the zoom does.
         """
         unit, step = FOCUS / LENS, FOCUS * (1 - 1 / zoom)
-        eye = np.array([at[0] * unit, at[1] * unit - step * self.horizon / LENS, step])
-        lens = np.array([[LENS, 0, 0], [0, LENS, self.horizon], [0, 0, 1.0]])
+        eye = np.array(
+            [
+                at[0] * unit - step * self.middle / LENS,
+                at[1] * unit - step * self.horizon / LENS,
+                step,
+            ]
+        )
+        lens = np.array([[LENS, 0, self.middle], [0, LENS, self.horizon], [0, 0, 1.0]])
         c, s = np.cos(roll), np.sin(roll)
         lens = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]]) @ lens
         for box in self.boxes:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -37,11 +38,17 @@ class Scene:
     style: Style | str = "modern"
     #: How many frames each drawing is held for, or ``None`` to leave it to the style.
     on: int | None = None
+    #: How wide the frame is next to its height, such as 2.4 for a film. ``None`` keeps the shape
+    #: of the config. Its width in pixels stays the same.
+    aspect: float | None = None
     #: Which stage of the production to show, from :data:`~animanim.studio.STAGES`.
     stage: str = "final"
 
     def __init__(self, config: Config | None = None):
         self.config = config or Config()
+        if self.aspect is not None:
+            height = max(round(self.config.pixel_width / self.aspect / 2), 1) * 2
+            self.config = replace(self.config, pixel_height=height)
         self.camera = Camera(self.config)
         self.cels: list[Cel] = []
         self.frame = 0

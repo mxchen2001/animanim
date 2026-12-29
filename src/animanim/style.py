@@ -59,6 +59,8 @@ class Shading:
     #: The distance between hatching lines or dots, in scene units.
     pitch: float = 0.07
     highlights: bool = True
+    #: Draw the bright edges of a :class:`~animanim.cel.Light`. ``None`` does so with highlights.
+    rim: bool | None = None
     #: Draw the shine on hair as many thin strokes instead of one bold band.
     fine_shine: bool = False
     #: How far the hair gets lighter at the crown and darker towards its ends, from 0 to 1.

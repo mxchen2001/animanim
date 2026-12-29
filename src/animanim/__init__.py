@@ -2,7 +2,7 @@
 
 from . import rates, styles
 from .acting import Blink, Talk
-from .alley import Alley
+from .alley import Alley, AlleyWall
 from .animation import (
     Animation,
     Change,
@@ -41,6 +41,7 @@ from .effects import Flash, FocusLines, Shake, SpeedLines
 from .faces import FACES, FacePreset
 from .geometry import Corner, Path
 from .hair import HAIR, HairStyle
+from .hands import HANDS, Hand
 from .parts import (
     BROWS,
     EARS,
@@ -81,6 +82,7 @@ __all__ = [
     "STAGES",
     "produce",
     "Alley",
+    "AlleyWall",
     "BROWS",
     "EARS",
     "EYES",
@@ -93,7 +95,9 @@ __all__ = [
     "EarShape",
     "EyeShape",
     "FacePreset",
+    "HANDS",
     "HairStyle",
+    "Hand",
     "MouthShape",
     "Style",
     "Shading",

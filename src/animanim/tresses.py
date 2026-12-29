@@ -31,6 +31,7 @@ class Lock:
     begin: float = 0.25  # how far from the crown it starts
     flare: float = 0.0  # how far its tip stands out
     curl: float = 0.0  # how far its tip hooks to the side
+    hook: float = 0.0  # how far its end swings back to the side in a curl, on the screen
     lift: float = 0.0  # how far it lies above the others
     layer: int = 0  # higher ones are drawn later
 
@@ -52,7 +53,8 @@ def _both(*locks: Lock) -> list[Lock]:
     for i, lock in enumerate(locks):
         a, b = uneven(i + 71) - 0.5, uneven(i + 93) - 0.5
         out += [lock, replace(lock, root=-lock.root + 5 * a, tip=-lock.tip + 6 * b,
-                              low=lock.low + 0.1 * a, curl=-lock.curl)]  # fmt: skip
+                              low=lock.low + 0.1 * a, curl=-lock.curl,
+                              hook=-lock.hook)]  # fmt: skip
     return out
 
 
@@ -99,8 +101,21 @@ _SHAGGY = [
     Lock(10, 17, -0.12, 0.13, 0.3, curl=-0.05, layer=7), Lock(-4, -13, -0.1, 0.12, 0.3, layer=7),
     Lock(3, 3, 0.0, 0.11, 0.3, curl=0.06, lift=0.04, layer=8),
 ]  # fmt: skip
+#: One long lock falls across the face, between the eyes, and the others hang beside it.
+_VEIL = [
+    Lock(24, 64, -0.95, 0.19, 0.34, hook=-0.12, layer=4),
+    Lock(20, 50, -0.34, 0.17, 0.36, curl=0.08, layer=5),
+    Lock(-14, -58, -1.0, 0.18, 0.34, hook=0.14, layer=4),
+    Lock(-12, -44, -0.3, 0.16, 0.36, curl=-0.08, layer=5),
+    Lock(12, 30, 0.1, 0.14, 0.34, layer=6), Lock(-8, -30, 0.12, 0.13, 0.34, layer=6),
+    Lock(-4, 22, -1.3, 0.05, 0.36, hook=0.6, lift=0.11, layer=7),
+    Lock(-8, 20, -1.5, 0.16, 0.32, hook=0.46, lift=0.1, layer=8),
+]  # fmt: skip
 _BARE = [*_both(Lock(30, 70, -0.1, 0.15, 0.4, layer=4), Lock(20, 58, 0.3, 0.15, 0.45, layer=5))]
 _SIDES = _both(Lock(70, 82, -1.15, 0.14, 0.4, curl=0.05, layer=3))
+_CURLS = _both(Lock(66, 78, -1.3, 0.17, 0.36, hook=-0.2, layer=3),
+               Lock(84, 90, -1.12, 0.15, 0.4, hook=0.2, layer=2),
+               Lock(74, 70, -1.42, 0.06, 0.4, hook=-0.3, layer=4))  # fmt: skip
 _SHORT_SIDES = _both(
     Lock(70, 78, -0.5, 0.14, 0.4, layer=3), Lock(86, 90, -0.38, 0.15, 0.4, layer=2)
 )
@@ -120,7 +135,7 @@ _TUFTS = [
 
 FRINGES = {
     "swept": _SWEPT, "parted": _CURTAIN, "straight": _STRAIGHT, "shaggy": _SHAGGY,
-    "wispy": [replace(k, wide=k.wide * 0.75) for k in _SHAGGY], "none": _BARE,
+    "wispy": [replace(k, wide=k.wide * 0.75) for k in _SHAGGY], "none": _BARE, "veil": _VEIL,
 }  # fmt: skip
 
 _LONG = [*_around(17, 88, -3.1, 0.2, 3, 0.25), *_around(11, 95, -2.7, 0.18, 9, 0.3, layer=1)]
@@ -140,6 +155,7 @@ CUTS: dict[str, tuple[Cut, str]] = {
     "fluffy": (Cut((*_SPIKES, *_SIDES), 1.07), "shaggy"),
     "cat": (Cut((*_BOB, *_SIDES)), "straight"),
     "tied": (Cut(tuple(_SIDES), 0.97, tail=((180, -0.35, 0.0),)), "parted"),
+    "knot": (Cut(tuple(_CURLS), 1.0, tail=((172, -0.62, 0.0),)), "veil"),
     "ponytail": (Cut(tuple(_SIDES), 0.98, tail=((180, 0.55, 2.6),)), "shaggy"),
     "buns": (Cut(tuple(_SIDES), 0.98, tail=((128, 0.85, 0.0), (232, 0.85, 0.0))), "straight"),
 }  # fmt: skip
@@ -218,12 +234,19 @@ class TressParts:
         px = px + self.hair_sway * drop**1.5 * 0.8 * (0.8 + 0.4 * uneven(index))
         if lock.layer >= 4:
             px = self._beside_eyes(px, py, lock)
+        slim = 1.0
+        if lock.layer >= 4 and lock.hook and abs(lock.tip) < 27:
+            px, slim = self._between_eyes(px, py, lock)
+        if lock.hook:
+            u = np.clip((t - 0.52) / 0.48, 0, 1)
+            px = px + lock.hook * self.view.cos * (u**2 * 1.5 - 0.5 * np.sin(np.pi * u) ** 2)
+            py = py + 0.3 * abs(lock.hook) * u**5
         spine = np.stack([px, py], axis=1)
         way = np.gradient(spine, axis=0)
         way /= np.maximum(np.linalg.norm(way, axis=1), 1e-6)[:, None]
         normal = np.stack([-way[:, 1], way[:, 0]], axis=1)
         full = np.interp(t, [0, 0.15, 0.4, 0.6, 0.8, 0.92, 1], [0.12, 0.8, 1, 0.9, 0.55, 0.24, 0])
-        half = lock.wide * full * np.clip(np.abs(ahead) * 0.6 + 0.5, 0.5, 1)
+        half = slim * lock.wide * full * np.clip(np.abs(ahead) * 0.6 + 0.5, 0.5, 1)
         return {
             "spine": spine, "normal": normal, "half": half, "facing": float(ahead[7:].mean()),
             "layer": lock.layer, "index": index, "run": lock.begin + (end - lock.begin) * t,
@@ -246,6 +269,24 @@ class TressParts:
             if push > 0 and deep > 0:
                 px = px + beside * push * np.clip(t / deep, 0, 1) ** 1.6
         return px
+
+    def _between_eyes(self, px, py, lock: Lock) -> tuple:
+        """Fit a lock that falls across the face into the gap between the irises."""
+        t, edges = np.linspace(0, 1, 15), {}
+        for side, (_, (x, y), wide, *_) in self._eyes.items():
+            if self._eye_seen(side):
+                size = 0.165 * self.face.iris * self.face.eye_width * wide
+                edges[1 if x > self._eyes[-side][1][0] else -1] = x, y, size
+        if len(edges) < 2:
+            return px, 1.0
+        (x0, y0, r0), (x1, y1, r1) = edges[-1], edges[1]
+        left, right, y = x0 + r0 + 0.03, x1 - r1 - 0.03, (y0 + y1) / 2
+        at = float(np.interp(-y, -py, t))
+        move = (left + right) / 2 - np.interp(at, t, px)
+        ease = np.clip(t / max(at, 0.1), 0, 1) ** 1.4
+        room = min(max(right - left, 0.02) / 2 / (0.97 * lock.wide), 1)
+        slim = 1 - (1 - room) * np.exp(-(((t - at) / 0.22) ** 2))
+        return px + move * ease, slim
 
     def _crown(self) -> Shape:
         """The top of the hair, which the locks grow out of."""

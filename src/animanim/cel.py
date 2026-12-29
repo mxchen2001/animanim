@@ -326,7 +326,7 @@ class Cel:
         canvas.save()
         canvas.concat(skia_matrix(self.matrix()))
         blend, light = brush.blend(self.blend), self.light
-        if light and light.ambient is None and not brush.shows("light"):
+        if light and light.ambient is None and not brush.shows("rim"):
             light = None
         if light or self.isolated or self.opacity < 1 or self.blur > 0 or blend != "normal":
             paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[blend])
@@ -347,7 +347,7 @@ class Cel:
         if light.ambient is not None:
             wash = mix_color("white", light.ambient, light.amount)
             canvas.drawColor(to_skia(palette.paint(wash)), skia.BlendMode.kModulate)
-        if not brush.shows("light"):  # A style without highlights has no bright edges either.
+        if not brush.shows("rim"):
             return
         # The edge is the shape of the cel, less the same shape moved away from the light.
         a = math.radians(light.angle)
