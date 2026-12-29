@@ -518,15 +518,13 @@ class HeadParts:
                 lip = [(-0.45 * width, low + 0.012), (0, low - 0.008), (0.45 * width, low + 0.012)]
                 face.attach(self._ink(on(lip), 0.026))
             return
-        gape = min(gape, 1.2)
+        gape = min(gape, 1.7)
         top = [C(-width, y + curl + 0.02), (0, y - curl * 0.1 + 0.03), C(width, y + curl + 0.02)]
         gape *= self.face.mouth
         drop = y - 0.25 * gape
-        bottom = [
-            (width * 0.68, drop + 0.07 * gape),
-            (0, drop),
-            (-width * 0.68, drop + 0.07 * gape),
-        ]
+        # A shout pulls the jaw down, so the sides of the mouth get steeper.
+        low, rise = 0.68 + 0.14 * max(gape - 1, 0), 0.07 * gape
+        bottom = [(width * low, drop + rise), (0, drop), (-width * low, drop + rise)]
         tongue = circle_points(0, drop, width * 0.62, 0.11 * gape)
         teeth = [C(-width, y + 0.12), C(-width * 0.8, y - 0.005), (0, y - 0.022),
                  C(width * 0.8, y - 0.005), C(width, y + 0.12)]  # fmt: skip
@@ -536,6 +534,10 @@ class HeadParts:
             fill="#8c2f43", stroke=self.line, stroke_width=0.024, clip=True,
         )  # fmt: skip
         if gape > 0.35 and width > 0.12:
+            inside.attach(Shape(Path.smooth(on(teeth), closed=True), fill="white"))
+        if gape > 1:
+            teeth = [C(-width * 0.6, drop - 0.1), C(-width * 0.6, drop + 0.05), (0, drop + 0.028),
+                     C(width * 0.6, drop + 0.05), C(width * 0.6, drop - 0.1)]  # fmt: skip
             inside.attach(Shape(Path.smooth(on(teeth), closed=True), fill="white"))
         face.attach(inside)
 

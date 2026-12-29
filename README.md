@@ -152,6 +152,7 @@ A variant can also apply to one character, as in
 across the face is part of the acting, so it is a number on the character:
 `hero.animate.set(cast=0.6)`, or a negative number for the other side. The style decides its colour
 with `shading.cast`. See [examples/cinematic.py](examples/cinematic.py).
+This style looks best with `Design(head="drawn")`, whose flat shapes suit its single tone.
 
 In your own shapes, mark shadows with `role="shade"` and highlights with `role="light"`, so that
 styles can redraw them.
@@ -385,6 +386,12 @@ self.add(
 ```
 
 ![The same rooftop before and after the camera moves](docs/town.png)
+
+`Alley(seed=3)` is a narrow back alley with pipes, windows and a bright street at its end. The
+camera can move into it. Give a character standing there `lit(Light(..., ambient="#2c2a3a",
+amount=0.68))` so that the dark falls on them too, as in [examples/cinematic.py](examples/cinematic.py).
+
+![A character in a dark alley](docs/alley.png)
 
 Both are kinds of `Space`, which draws any `Box` you give it. The depth guide below knows how far
 away each box is.

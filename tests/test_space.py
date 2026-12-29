@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from animanim import Box, Config, Group, Railing, Rect, Scene, Space, Town, styles
+from animanim import Alley, Box, Config, Group, Railing, Rect, Scene, Space, Town, styles
 from animanim.guides import GuideVideo
 from animanim.space import FOCUS, LENS, plate
 
@@ -50,6 +50,28 @@ def test_a_step_to_the_side_turns_a_wall_into_view():
     space = Space(Box(-2, -2, 30, 4, 4, 8, painted), horizon=0)
     assert seen(picture(space, at=(4, 0))) == {"front", "right"}
     assert seen(picture(space, at=(-4, 0))) == {"front", "left"}
+
+
+def test_a_wall_that_runs_past_the_eye_stays_in_view():
+    wall = Space(Box(1, -3, 2, 4, 6, 30, painted), horizon=0)
+    before, after = picture(wall), picture(wall, zoom=1.6)  # The eye is now beside the wall.
+    assert seen(before) == {"front", "left"}
+    assert seen(after) == {"left"}
+    assert (after[68, 225] == (0, 255, 0)).all()
+
+
+@pytest.mark.parametrize("zoom", [1, 1.4, 2])
+def test_an_alley_has_walls_on_both_sides_and_a_bright_end(zoom):
+    frame = picture(Alley(seed=3), zoom=zoom).mean(axis=-1)
+    middle = frame[20:50, 112:128].mean()
+    for side in (frame[:, :12], frame[:, -12:]):
+        assert 8 < side.mean() < middle - 60
+
+
+def test_an_alley_is_the_same_for_the_same_seed():
+    one, same, other = (picture(Alley(seed=i)) for i in (1, 1, 2))
+    assert (one == same).all()
+    assert (one != other).any()
 
 
 @pytest.mark.parametrize(("at", "zoom"), [((0, 0), 1), ((1.5, -0.7), 1), ((-0.8, 0.5), 1.5)])

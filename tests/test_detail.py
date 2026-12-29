@@ -4,6 +4,7 @@ import pytest
 from animanim import (
     HAIR,
     Character,
+    Circle,
     City,
     Cloud,
     Config,
@@ -128,3 +129,17 @@ def test_scenery_is_the_same_every_time():
         EveningClouds,
     ):
         assert (picture(make()) == picture(make())).all()
+
+
+def test_a_style_without_highlights_still_takes_the_dark_around_a_figure():
+    def drawn(light):
+        scene = Scene(Config(160, 90))
+        scene.style = styles.CINEMATIC.but(finish={"grain": 0, "vignette": 0, "bloom": 0})
+        disc = Circle(2, fill="#c08060", stroke=None)
+        disc.light = light
+        scene.add(disc)
+        return np.asarray(scene.snapshot())[45, 80, :3].astype(int)
+
+    plain = drawn(None)
+    assert (drawn(Light("#ffffff", ambient="#202030", amount=0.6)) < plain - 20).all()
+    assert (drawn(Light("#ffffff")) == plain).all()

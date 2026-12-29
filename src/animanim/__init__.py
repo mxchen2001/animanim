@@ -2,6 +2,7 @@
 
 from . import rates, styles
 from .acting import Blink, Talk
+from .alley import Alley
 from .animation import (
     Animation,
     Change,
@@ -76,6 +77,7 @@ from .town import EveningClouds, Railing, Town
 __version__ = "0.1.0"
 
 __all__ = [
+    "Alley",
     "BROWS",
     "EARS",
     "EYES",

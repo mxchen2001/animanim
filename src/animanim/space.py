@@ -41,6 +41,7 @@ class Face(Group):
         self.normal = -np.cross(along, up)  # Outwards, as distances run away from us.
         self.warp = np.eye(3)
         self.seen = True
+        self._part = None  # What is in front of the eye, if the face runs past it.
         self._takes = _Takes()
 
     def matrix(self):
@@ -61,6 +62,8 @@ class Face(Group):
             self._takes[brush.key] = recorder.finishRecordingAsPicture()
         canvas.save()
         canvas.concat(skia_matrix(self.warp))
+        if self._part is not None:
+            canvas.clipRect(self._part, True)
         canvas.drawPicture(self._takes[brush.key])
         canvas.restore()
 
@@ -68,8 +71,15 @@ class Face(Group):
         """Work out where the face is on the screen, and whether it can be seen."""
         frame = self.frame.copy()
         frame[:, 2] -= eye
-        w, h = self.size
-        corners = frame @ np.array([(0, 0, 1), (w, 0, 1), (w, h, 1), (0, h, 1)]).T
+        ends, self._part = [0.0, 0.0, *self.size], None
+        for i, run in enumerate(frame[2, :2]):  # Cut off what is beside or behind the eye.
+            if run and min(frame[2, 2], frame[2, 2] + run * self.size[i]) <= _NEAREST:
+                cut = np.clip((_NEAREST + 0.01 - frame[2, 2]) / run, 0, self.size[i])
+                ends[i if run > 0 else i + 2] = float(cut)
+                self._part = skia.Rect.MakeLTRB(*ends)
+        left, low, right, high = ends
+        corners = [(left, low, 1), (right, low, 1), (right, high, 1), (left, high, 1)]
+        corners = frame @ np.array(corners).T
         facing = corners[:, 0] @ self.normal < 0
         self.seen = bool(facing and corners[2].min() > _NEAREST)
         self.warp = lens @ frame
