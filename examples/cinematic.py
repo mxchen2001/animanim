@@ -1,4 +1,4 @@
-"""The cinematic preset and its lighting set-ups. Two original characters, five shots.
+"""The cinematic preset and its lighting set-ups. Two original characters, six shots.
 
 animanim examples/cinematic.py Drama -q m
 """
@@ -6,11 +6,11 @@ animanim examples/cinematic.py Drama -q m
 from animanim import *
 
 MIO = Design(hair="#3a4a4c", eyes="#c98a3a", skin="#f6d3c4", outfit="shirt", scarf="#8c2f39",
-             top="#ece8ee", hair_style="loose", ahoge=False, shoulders=0.84,
-             lids=0.84)  # fmt: skip
+             top="#ece8ee", hair_style="tied", ahoge=False, shoulders=0.84,
+             lids=0.84, head="drawn")  # fmt: skip
 KAITO = Design(hair="#8a5a3c", eyes="#5b87a8", skin="#f2caa6", outfit="shirt", scarf="#23272f",
                top="#eceae0", hair_style="messy", ahoge=False, shoulders=1.02, iris=0.7,
-               lids=0.84)  # fmt: skip
+               lids=0.84, head="drawn")  # fmt: skip
 
 
 def street(scene):
@@ -27,7 +27,14 @@ class Drama(Scene):
     style = "cinematic"
 
     def construct(self):
-        for shot in (self.meeting, self.shadow, self.chorus, self.surface, self.morning):
+        for shot in (
+            self.meeting,
+            self.shadow,
+            self.chorus,
+            self.surface,
+            self.alley,
+            self.morning,
+        ):
             self.clear()
             self.camera.place(0, 0).zoom_to(1)
             shot()
@@ -66,6 +73,15 @@ class Drama(Scene):
         street(self)
         self.add(Character(KAITO).idle(wind=1.2, seed=3).look(-0.6, 0.6).set(cast=0.45))
         self.play(self.camera.animate(run_time=1.8).zoom_to(1.15).shift((0, 0.3)))
+
+    def alley(self):
+        """The dark of the alley falls on her too, through the ``ambient`` of her light."""
+        self.style = "cinematic"
+        dark = Light("#dfe8ee", angle=15, width=0.014, strength=0.7, ambient="#2c2a3a", amount=0.68)
+        mio = Character(MIO).idle(wind=0.2, seed=5).lit(dark).look(-0.5).scale(1.5)
+        self.add(Alley(seed=3), mio.place(0.4, -0.2))
+        self.camera.zoom_to(1.2)
+        self.play(Talk(mio, "Who is there?"), self.camera.animate(run_time=1.8).zoom_to(1.4))
 
     def morning(self):
         self.style = "cinematic-pale"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -37,9 +38,17 @@ class Scene:
     style: Style | str = "modern"
     #: How many frames each drawing is held for, or ``None`` to leave it to the style.
     on: int | None = None
+    #: How wide the frame is next to its height, such as 2.4 for a film. ``None`` keeps the shape
+    #: of the config. Its width in pixels stays the same.
+    aspect: float | None = None
+    #: Which stage of the production to show, from :data:`~animanim.studio.STAGES`.
+    stage: str = "final"
 
     def __init__(self, config: Config | None = None):
         self.config = config or Config()
+        if self.aspect is not None:
+            height = max(round(self.config.pixel_width / self.aspect / 2), 1) * 2
+            self.config = replace(self.config, pixel_height=height)
         self.camera = Camera(self.config)
         self.cels: list[Cel] = []
         self.frame = 0
@@ -49,6 +58,9 @@ class Scene:
         self._finisher = Finisher(self.config)
         self._still: tuple[list, skia.Image] | None = None
         self._writer: VideoWriter | None = None
+        #: Called with the scene, the frame number, whether the picture changed and how many
+        #: frames it lasts, each time a picture has been drawn for the video.
+        self.watchers: list = []
 
     def construct(self) -> None:
         """Describe the scene here."""
@@ -154,9 +166,17 @@ class Scene:
         if changed or redrawn:  # A held drawing reuses the last picture.
             self._draw(moving, frame)
         self._writer.write(self._pixels, repeat)
+        for watch in self.watchers:
+            watch(self, frame, changed or redrawn, repeat)
 
     def _draw(self, moving: set[int], frame: int) -> None:
         canvas = self._surface.getCanvas()
+        if self.stage != "final":
+            from .studio import draw_stage
+
+            draw_stage(self, canvas, frame)
+            self._surface.flushAndSubmit()
+            return
         style = find_style(self.style)
         brush = Brush(style, self.config, frame)
         cels = sorted(self.cels, key=lambda c: c.z)
@@ -183,6 +203,7 @@ class Scene:
         for cel in cels:
             canvas.save()
             canvas.concat(skia_matrix(self.camera.view(cel.parallax)))
+            cel.follow(self.camera)
             cel.render(canvas, brush)
             canvas.restore()
 

@@ -20,11 +20,19 @@ RETRO = Style(
 
 #: Black ink and screentone on white paper.
 MANGA = Style(
-    line=Line(width=1.15, color="#000000", pressure=0.5, scenery=True),
+    line=Line(width=1.0, color="#000000", scenery=True, hatching=1),
     palette=Palette(saturation=0, contrast=1.25,
                     ramp=("#000000", "#1c1c1c", "#6a6a6a", "#c4c4c4", "#ffffff", "#ffffff")),
-    finish=Finish(halftone=0.062),
+    finish=Finish(halftone=0.044),
     face=Face(eye_height=1.05, lashes=1.25, glint=1.15, nose=1.3, brows=1.1),
+    on=3,
+)  # fmt: skip
+
+#: The inked page before any tone is laid on it: black lines, solid blacks and white paper.
+INK = Style(
+    line=Line(color="#000000", scenery=True, hatching=1),
+    shading=Shading("none", highlights=True),
+    palette=Palette(saturation=0, limit=("#000000", "#ffffff")),
     on=3,
 )  # fmt: skip
 
@@ -56,22 +64,33 @@ POSTER = Style(
     finish=Finish(texture=0.18),
     face=Face(glint=1.2, lashes=1.2),
     on=3,
+    detail=0,
 )  # fmt: skip
 
 #: Super-deformed: a huge head, big eyes and thick, friendly lines.
 CHIBI = Style(
     line=Line(width=1.45, match_fill=0.35),
     palette=Palette(saturation=1.12, brightness=0.03),
-    face=Face(head=1.5, chin=0.8, jaw=1.08, eye_width=1.2, eye_height=1.2, eye_spacing=1.08,
-              eye_level=-0.1, glint=1.2, nose=0.6, mouth=0.9, brows=0.9),
+    face=Face(head=1.5, chin=0.8, jaw=1.08, eye_width=1.1, eye_height=1.2, eye_spacing=1.03,
+              iris=1.1, eye_level=-0.1, glint=1.2, nose=0.6, mouth=0.9, brows=0.9),
     on=3,
+)  # fmt: skip
+
+#: An animated feature: thin dark lines, slightly soft shadows, fine shine on hair and a glow
+#: around lights. Goes well with a :class:`~animanim.town.Town`.
+THEATRICAL = Style(
+    line=Line(width=0.5, color="#1d1830", pressure=0.35, match_fill=0.15),
+    shading=Shading("soft", strength=0.95, softness=0.012, fine_shine=True),
+    palette=Palette(saturation=0.92, contrast=1.03),
+    finish=Finish(bloom=0.5, vignette=0.22, texture=0.06),
+    face=Face(head=0.96, lashes=0.75, glint=1.1, nose=0.7, brows=0.75),
 )  # fmt: skip
 
 #: Grounded film drama: thin broken lines, flat colour, realistic faces with small eyes, and
 #: characters that stand out from dark, muted scenery. The three variants after it are lighting
 #: set-ups for single shots, or for single characters within a shot.
 CINEMATIC = Style(
-    line=Line(width=0.6, color="#17121c", gaps=0.45),
+    line=Line(width=0.6, color="#17121c", gaps=0.2),
     shading=Shading("cel", highlights=False, cast="#c49aa8", skin="#cea3ab"),
     palette=Palette(saturation=0.86, contrast=0.98),
     scenery=Palette(saturation=0.5, contrast=0.8, brightness=-0.24, tint="#1b2f3a",
@@ -79,10 +98,10 @@ CINEMATIC = Style(
     finish=Finish(texture=0.12, grain=0.16, bloom=0.2, vignette=0.4),
     face=Face(head=0.86, build=1.0, width=0.95, chin=1.17, jaw=0.93, neck=1.4, neck_length=0.2,
               neck_lines=True,
-              open_jaw=1.0, eye_width=0.97, eye_spacing=0.95, eye_height=0.37, iris=0.68, glint=0,
-              flat_iris=True, lashes=0.62,
-              lower_lashes=True, brows=0.42, brow_level=0.02, nose_level=-0.07, nostrils=True,
-              blush_lines=True,
+              open_jaw=0.4, eye_width=0.97, eye_spacing=0.95, eye_height=0.37, iris=0.68, glint=0,
+              flat_iris=True, lashes=0.5,
+              lower_lashes=True, brows=0.6, brow_level=0.02, brow_arch=0.35,
+              nose_level=-0.07, nostrils=True, blush_lines=True,
               mouth=0.86, mouth_curve=0.55, fringe_shadow=0.45),
 )  # fmt: skip
 
@@ -105,16 +124,30 @@ CINEMATIC_PALE = CINEMATIC.but(
     finish={"vignette": 0, "bloom": 0.35},
 )
 
+#: The shade of an alley at noon: figures in a dim, warm grey with a thin bright edge, very fine
+#: lines, and a street behind them that is so bright it turns white.
+CINEMATIC_SHADE = CINEMATIC.but(
+    line={"width": 0.42},
+    shading={"rim": True, "skin": "#d6bcc4"},
+    palette={"saturation": 0.9, "contrast": 1.0},
+    scenery={"saturation": 0.8, "contrast": 1.0, "brightness": 0, "tint": None},
+    face={"brows": 1.25},
+    finish={"texture": 0.05, "grain": 0.06, "bloom": 0.3, "vignette": 0.22},
+)
+
 STYLES: dict[str, Style] = {
     "modern": MODERN,
     "retro": RETRO,
     "manga": MANGA,
+    "ink": INK,
     "watercolor": WATERCOLOR,
     "sketch": SKETCH,
     "poster": POSTER,
     "chibi": CHIBI,
+    "theatrical": THEATRICAL,
     "cinematic": CINEMATIC,
     "cinematic-red": CINEMATIC_RED,
     "cinematic-blue": CINEMATIC_BLUE,
     "cinematic-pale": CINEMATIC_PALE,
+    "cinematic-shade": CINEMATIC_SHADE,
 }

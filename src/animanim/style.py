@@ -42,6 +42,8 @@ class Line:
     gaps: float = 0.0
     #: How many times each line is gone over. More than one looks like a pencil sketch.
     strokes: int = 1
+    #: From 0 to 1, how much of the shading is drawn with pen strokes, on an ``"inked"`` head.
+    hatching: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,12 @@ class Shading:
     #: The distance between hatching lines or dots, in scene units.
     pitch: float = 0.07
     highlights: bool = True
+    #: Draw the bright edges of a :class:`~animanim.cel.Light`. ``None`` does so with highlights.
+    rim: bool | None = None
+    #: Draw the shine on hair as many thin strokes instead of one bold band.
+    fine_shine: bool = False
+    #: How far the hair gets lighter at the crown and darker towards its ends, from 0 to 1.
+    hair_depth: float = 0.5
     #: What a cast shadow, such as ``Character.cast``, multiplies the colours under it by.
     cast: str = "#c4a3ad"
     #: What the shadows on skin multiply its colour by. By default they are a warm pink.
@@ -163,6 +171,8 @@ class Face:
     width: float = 1.0
     chin: float = 1.0
     jaw: float = 1.0
+    #: How full the cheeks are beside the mouth. 0 runs straight from the ear to the chin.
+    cheeks: float = 0.0
     #: How far the line of the jaw stops short of the ear when the head turns, from 0 to 1.
     open_jaw: float = 0.0
     #: The body: 0 is slim, for a large head, and 1 has natural proportions.
@@ -178,6 +188,11 @@ class Face:
     #: Moves the eyes up or down, in head units.
     eye_level: float = 0.0
     iris: float = 1.0
+    #: How tall the irises are for their width. Tall ones reach under the upper lid.
+    iris_tall: float = 1.0
+    #: Moves the irises away from the nose, as a part of the width of an eye. Eyes that look cross
+    #: need more, and eyes that look past the viewer less.
+    iris_out: float = 0.0
     #: The size of the white glints in the eyes. 0 removes them.
     glint: float = 1.0
     #: Draw the iris as a flat disc with a dark ring instead of a glowing one.
@@ -188,9 +203,13 @@ class Face:
     brows: float = 1.0
     #: Moves the brows up or down, in head units.
     brow_level: float = 0.0
+    #: How far the brows arch. 0 draws them straight, which looks calm.
+    brow_arch: float = 1.0
     nose: float = 1.0
     #: Moves the nose up or down, in head units.
     nose_level: float = 0.0
+    #: How far the tip of the nose stands out, which shows from the side.
+    nose_tip: float = 1.0
     #: Draw the nose as two nostrils instead of one stroke.
     nostrils: bool = False
     #: Draw blushes as pen strokes instead of a soft glow.
@@ -218,6 +237,9 @@ class Style:
     face: Face = field(default_factory=Face)
     #: How many frames each drawing is held for. A scene or an animation can override it.
     on: int = 2
+    #: How strongly the fine drawing shows: the strands in hair, folds in cloth and the texture of
+    #: scenery. 0 leaves it out, for a plain graphic look.
+    detail: float = 1.0
 
     def __post_init__(self):
         if isinstance(self.scenery, dict):

@@ -26,7 +26,7 @@ import numpy as np
 import skia
 
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_face import FLAT, measure
+from compare_face import FLAT, as_drawn, measure
 
 from animanim import Character, Config, Scene, styles
 
@@ -194,7 +194,7 @@ def landmarks(hero: Character, yaw: float) -> dict:
 
 
 def drawn(design, style, angles=ANGLES) -> dict[int, dict[str, float]]:
-    table = {}
+    table, design = {}, as_drawn(design)
     for yaw in angles:
         hero = Character(design).turn_to(yaw)
         hero.prepare(style)
@@ -236,6 +236,7 @@ def nearest(ours: dict, corpus: dict) -> list[tuple[float, str]]:
 
 def tune(design, style, corpus, angles=(0, 45), rounds: int = 8) -> dict[str, float]:
     """The values of ``Face`` that bring a style closest to the middle of the corpus."""
+    design = as_drawn(design)
     face = design.face or style.face
     names = list(KNOBS)
     low, high = np.array(list(KNOBS.values())).T
@@ -287,6 +288,7 @@ def draw(faces, model: Path | None, output: Path, cell: int = 400):
     canvas.clear(skia.ColorWHITE)
     smooth = skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear)
     for row, (design, style) in enumerate(faces):
+        design = as_drawn(design)
         for i, yaw in enumerate(ANGLES):
             hero = Character(design).turn_to(yaw)
             hero.prepare(style)
@@ -328,7 +330,7 @@ def main():
     args = parser.parse_args()
 
     path, _, name = args.character.rpartition(":")
-    design = runpy.run_path(path)[name]
+    design = as_drawn(runpy.run_path(path)[name])
     style = getattr(styles, args.style.upper().replace("-", "_"))
     corpus = ranges(load(args.extra, args.like), 1 if args.like else ENOUGH)
     ours = drawn(design, style)

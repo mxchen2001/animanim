@@ -53,6 +53,31 @@ class Brush:
             curves.append(points + np.stack(shift, axis=-1) * line.wobble / 2)
         return Path(curves, path.closed)
 
+    def blend(self, mode: str) -> str:
+        """How a cel that asks for this blend mode is laid over the others."""
+        return mode
+
+    @property
+    def key(self) -> tuple:
+        """What a recording made with this brush depends on."""
+        return (self.style,)
+
+    def at(self, parallax: float) -> Brush:
+        """This brush for something in a :class:`~animanim.space.Space`, by how much it follows
+        the camera. Only the depth guide draws it differently."""
+        return self
+
+    # Pictures
+
+    def draw_image(self, canvas: skia.Canvas, graded, target: skia.Rect) -> None:
+        """Paint a picture. ``graded`` returns it in the colours of a palette."""
+        self._draw_picture(canvas, graded(self.style.palette), target, skia.Paint(AntiAlias=True))
+
+    @staticmethod
+    def _draw_picture(canvas, image: skia.Image, target: skia.Rect, paint: skia.Paint) -> None:
+        sampling = skia.SamplingOptions(skia.CubicResampler.Mitchell())
+        canvas.drawImageRect(image, target, sampling, paint)
+
     # Fills
 
     def draw_fill(self, canvas: skia.Canvas, outline: skia.Path, fill, role: str) -> None:
@@ -79,6 +104,7 @@ class Brush:
         return not (
             (role == "shade" and shading.kind == "none")
             or (role == "light" and not shading.highlights)
+            or (role == "rim" and not (shading.highlights if shading.rim is None else shading.rim))
         )
 
     def _pattern_paint(self, canvas, shading) -> skia.Paint:

@@ -135,8 +135,11 @@ class Solid:
         held = np.clip(near, left, right)
         return held, np.abs(held - near) < 1e-6
 
-    def outline(self, view: View, rows: int = 44, columns: int = 72) -> list:
-        """The edge of the solid from this view, as points for a closed curve."""
+    def outline(self, view: View, rows: int = 44, columns: int = 72, spots: bool = False):
+        """The edge of the solid from this view, as points for a closed curve.
+
+        With ``spots``, also returns where each point is on the surface, as angles and heights.
+        """
         # Heights are closer together at the ends, where the edge turns.
         spread = (1 - np.cos(np.linspace(0, math.pi, rows))) / 2
         heights = self.top + (self.bottom - self.top) * spread
@@ -148,16 +151,21 @@ class Solid:
         crossing = (np.minimum(y0, y1) <= levels) & (np.maximum(y0, y1) > levels)
         flat = np.where(np.abs(y1 - y0) < 1e-9, 1, y1 - y0)
         at = x0 + (x1 - x0) * (levels - y0) / flat
-        right = np.where(crossing, at, -np.inf).max(axis=1)
-        left = np.where(crossing, at, np.inf).min(axis=1)
+        far_right, far_left = np.where(crossing, at, -np.inf), np.where(crossing, at, np.inf)
+        right, left = far_right.max(axis=1), far_left.min(axis=1)
         levels = levels[:, 0]
         top, bottom = (float(x.ravel()[i]) for i in (y.argmax(), y.argmin()))
-        return [
+        points = [
             (top, high),
             *zip(right.tolist(), levels.tolist(), strict=True),
             (bottom, low),
             *zip(left[::-1].tolist(), levels[::-1].tolist(), strict=True),
         ]
+        if not spots:
+            return points
+        order = [y.argmax(), *far_right.argmax(axis=1), y.argmin(), *far_left.argmin(axis=1)[::-1]]
+        row, column = np.divmod(np.array(order), columns)
+        return points, around[column], heights[row]
 
     def sheet(self, view: View, edge, hem, far: bool = False, lift: float = 0) -> list[list]:
         """The parts of a sheet around the back of the solid that face the viewer.

@@ -25,14 +25,22 @@ from pathlib import Path
 import numpy as np
 import skia
 
-from animanim import Character, Config, Scene, styles
+from animanim import Character, Config, Design, Scene, styles
 
 FLAT = {"texture": 0, "grain": 0, "bloom": 0, "vignette": 0}
 
 
+def as_drawn(design: Design) -> Design:
+    """The design with the drawn head. These tools measure the curves that it is made of."""
+    own = None if isinstance(design.face, str) else design.face
+    return design.but(head="drawn", face=own)
+
+
 def measure(hero: Character, yaw: float, jaw: float | None = None) -> dict:
     """The landmarks of the drawing, in the units of its head, with y upwards."""
-    outline, hair = np.array(hero._outline()), np.array(hero.cap.outline(hero.view))
+    outline = np.array(hero._outline())
+    # A bald head ends at the skull.
+    hair = np.array(hero.cap.outline(hero.view)) if hero.hair_style.shell else outline
     front = 1 if yaw >= 0 else -1
     low = outline[outline[:, 1] < outline[:, 1].min() + 0.02]
     found = {
@@ -125,7 +133,7 @@ def main():
     args = parser.parse_args()
 
     path, _, name = args.character.rpartition(":")
-    design = runpy.run_path(path)[name]
+    design = as_drawn(runpy.run_path(path)[name])
     if args.hair:
         design = design.but(hair_style=args.hair)
     style = getattr(styles, args.style.upper().replace("-", "_")).but(finish=FLAT)

@@ -26,7 +26,7 @@ import numpy as np
 import skia
 
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_face import FLAT, measure
+from compare_face import FLAT, as_drawn, measure
 
 from animanim import Character, Config, Scene, styles
 
@@ -132,6 +132,13 @@ def clipped_eyes(hero: Character) -> str:
     for iris in hero._marks["iris"].values():
         if any(lock.contains(x, y) for lock in locks for x, y in iris):
             return "hair covers an iris"
+        if hero.sculpted:
+            middle = np.mean(iris, axis=0)
+            within = [middle + (np.array(p) - middle) * 0.85 for p in iris]
+            (face,) = hero._marks["face"]
+            if not all(face.to_skia().contains(x, y) for x, y in within):
+                return "an iris crosses the edge of the face"
+            continue
         x, y = np.array(iris).T
         if (x * front > hero._edge(y)).any():
             return "an iris crosses the edge of the face"
@@ -142,6 +149,7 @@ def check(design, style, angles=ANGLES) -> tuple[dict, list[str]]:
     """Every measure at every angle as ``(human, drawn)``, and what lies too far apart."""
     room = 1 if style.face.nostrils else max(2 * style.face.eye_height, 1.5)
     table, problems = {}, []
+    design = as_drawn(design)
     hero = Character(design)
     hero.prepare(style)
     start = human(0), drawn(hero, 0)
@@ -196,6 +204,7 @@ def draw_human(canvas, yaw: float, x: float, y: float, size: float):
 
 def draw(design, style, angles, output: Path, cell: int = 480):
     """The human face above the drawing at each angle, at one size."""
+    design = as_drawn(design)
     surface = skia.Surface(cell * len(angles), cell * 2)
     canvas, size, level = surface.getCanvas(), cell * 0.4, cell * 0.42
     canvas.clear(skia.ColorWHITE)

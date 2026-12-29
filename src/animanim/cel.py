@@ -17,9 +17,9 @@ import numpy as np
 import skia
 
 from .brush import Brush
-from .color import paint_value
+from .color import color, mix_color, paint_value, to_skia
 from .config import FRAME_HEIGHT
-from .geometry import Path
+from .geometry import TAPERS, Path
 from .style import Style, find_style
 
 ORIGIN = np.array([0.0, 0.0])
@@ -35,6 +35,25 @@ BLEND_MODES = {
     "multiply": skia.BlendMode.kMultiply,
     "add": skia.BlendMode.kPlus,
 }
+
+
+@dataclass(frozen=True)
+class Light:
+    """Light that falls on a cel from one side, such as a low sun behind it.
+
+    ``tint`` colours a bright edge on the side that ``angle`` points to, in degrees: 0 is the right
+    of the screen and 90 is above. ``ambient`` washes over the whole cel, so that it belongs to
+    the scene.
+    """
+
+    tint: str = "#ffe2b0"
+    angle: float = 90
+    width: float = 0.05
+    strength: float = 0.9
+    ambient: str | None = None
+    amount: float = 0.35
+    #: How far a soft glow of the same colour spreads in from the bright edge.
+    spill: float = 0.0
 
 
 @dataclass
@@ -84,6 +103,8 @@ class Cel:
         #: Flatten this cel before it meets what is behind it, so that a ``"cast"`` shadow inside
         #: it darkens only this cel.
         self.isolated = False
+        #: Light from one side, as a :class:`Light`.
+        self.light: Light | None = None
         self.updaters: list[Updater] = []
         self.attach(*children)
 
@@ -288,6 +309,9 @@ class Cel:
 
     # Drawing
 
+    def follow(self, camera) -> None:
+        """Take in where the camera is. A scene calls this on its cels before it draws them."""
+
     def prepare(self, style: Style) -> None:
         """Rebuild anything derived from other attributes. Called before measuring or drawing."""
 
@@ -301,16 +325,47 @@ class Cel:
         self.prepare(brush.style)
         canvas.save()
         canvas.concat(skia_matrix(self.matrix()))
-        if self.isolated or self.opacity < 1 or self.blur > 0 or self.blend != "normal":
-            paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[self.blend])
+        blend, light = brush.blend(self.blend), self.light
+        if light and light.ambient is None and not brush.shows("rim"):
+            light = None
+        if light or self.isolated or self.opacity < 1 or self.blur > 0 or blend != "normal":
+            paint = skia.Paint(Alphaf=min(self.opacity, 1), BlendMode=BLEND_MODES[blend])
             if self.blur > 0:
                 paint.setImageFilter(skia.ImageFilters.Blur(self.blur, self.blur))
             canvas.saveLayer(None, paint)
             self.draw(canvas, brush)
+            if light:
+                self._draw_light(canvas, brush, light)
             canvas.restore()
         else:
             self.draw(canvas, brush)
         canvas.restore()
+
+    def _draw_light(self, canvas: skia.Canvas, brush: Brush, light: Light) -> None:
+        """Tint what has been drawn of this cel, and brighten the edges that face the light."""
+        palette = brush.style.palette
+        if light.ambient is not None:
+            wash = mix_color("white", light.ambient, light.amount)
+            canvas.drawColor(to_skia(palette.paint(wash)), skia.BlendMode.kModulate)
+        if not brush.shows("rim"):
+            return
+        # The edge is the shape of the cel, less the same shape moved away from the light.
+        a = math.radians(light.angle)
+        for wide, strength, soft in ((light.spill, light.strength * 0.26, light.spill * 0.45),
+                                     (light.width, light.strength, 0)):  # fmt: skip
+            if wide <= 0 or strength <= 0:
+                continue
+            over = skia.Paint(BlendMode=skia.BlendMode.kSrcATop, Alphaf=min(strength, 1))
+            canvas.saveLayer(None, over)
+            canvas.drawColor(to_skia(palette.paint(color(light.tint))))
+            cut = skia.Paint(BlendMode=skia.BlendMode.kDstOut)
+            if soft:
+                cut.setImageFilter(skia.ImageFilters.Blur(soft, soft))
+            canvas.saveLayer(None, cut)
+            canvas.translate(-wide * math.cos(a), -wide * math.sin(a))
+            self.draw(canvas, brush)
+            canvas.restore()
+            canvas.restore()
 
     def draw(self, canvas: skia.Canvas, brush: Brush) -> None:
         """Draw in local space. A subclass draws itself, then calls ``draw_children``."""
@@ -328,9 +383,9 @@ class Group(Cel):
 class Shape(Cel):
     """An outline with a fill and an ink line.
 
-    ``taper`` thins the line like a pen stroke at ``"start"``, ``"end"`` or ``"both"``. With
-    ``clip=True`` the children only show inside the outline, which is how cel shading works:
-    paint the shadow as a child and it can never spill over the edge.
+    ``taper`` thins the line like a pen stroke at ``"start"``, ``"end"`` or ``"both"``, or only at
+    its very ``"tips"``. With ``clip=True`` the children only show inside the outline, which is
+    how cel shading works: paint the shadow as a child and it can never spill over the edge.
 
     ``role`` tells the art style what the shape is for: a plain ``"color"``, a ``"shade"``, a
     ``"light"``, ``"ink"`` for a filled area that belongs to the line work, such as eyelashes, or
@@ -359,8 +414,8 @@ class Shape(Cel):
             raise ValueError(f"unknown role {role!r}, use color, shade, light, ink or cast")
         if inked not in (True, False, "scenery"):
             raise ValueError(f"unknown value {inked!r} for inked, use True, False or 'scenery'")
-        if taper not in (None, "start", "end", "both"):
-            raise ValueError(f"unknown taper {taper!r}, use 'start', 'end' or 'both'")
+        if taper not in (None, *TAPERS):
+            raise ValueError(f"unknown taper {taper!r}, use one of {', '.join(TAPERS)}")
         super().__init__(*children, **kwargs)
         self.path = path
         self.fill = paint_value(fill)
@@ -437,13 +492,20 @@ class Curve(Shape):
 
 
 class Image(Cel):
-    """A picture file, such as a painted background, centred on this cel's origin."""
+    """A picture, such as a painted background, centred on this cel's origin.
 
-    def __init__(self, file: str | FilePath, height: float = FRAME_HEIGHT, **kwargs):
+    It comes from a file, or from an array of RGBA pixels.
+    """
+
+    def __init__(self, file: str | FilePath | np.ndarray, height: float = FRAME_HEIGHT, **kwargs):
         super().__init__(**kwargs)
-        if not FilePath(file).is_file():
+        if isinstance(file, np.ndarray):
+            pixels = np.ascontiguousarray(file, dtype=np.uint8)
+            self.image = skia.Image.fromarray(pixels, colorType=skia.kRGBA_8888_ColorType)
+        elif not FilePath(file).is_file():
             raise FileNotFoundError(f"no such image: {file}")
-        self.image = skia.Image.open(str(file))
+        else:
+            self.image = skia.Image.open(str(file))
         self._graded: dict = {}
         self.height = height
 
@@ -456,7 +518,7 @@ class Image(Cel):
         duplicate.__dict__.update(copy.deepcopy(self.__dict__, memo))
         return duplicate
 
-    def _in(self, palette) -> skia.Image:
+    def graded(self, palette) -> skia.Image:
         """The picture in a style's colours."""
         if palette not in self._graded:
             pixels = self.image.toarray(colorType=skia.kRGBA_8888_ColorType) / 255.0
@@ -474,10 +536,7 @@ class Image(Cel):
         canvas.save()
         canvas.scale(1, -1)  # Image rows run downwards.
         target = skia.Rect.MakeLTRB(left, bottom, right, top)
-        sampling = skia.SamplingOptions(skia.CubicResampler.Mitchell())
-        canvas.drawImageRect(
-            self._in(brush.style.palette), target, sampling, skia.Paint(AntiAlias=True)
-        )
+        brush.draw_image(canvas, self.graded, target)
         canvas.restore()
         self.draw_children(canvas, brush)
 
