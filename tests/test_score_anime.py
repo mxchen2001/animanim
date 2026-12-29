@@ -20,7 +20,9 @@ def test_pixels_keep_thin_lines_and_the_way_up():
     rgb[:, :64] = (255, 0, 0)
     small = score_anime.pixels(picture(rgb), 224)
     assert small.shape == (224, 224, 3)
-    assert abs(small[7:217, 100:].mean() - 7 / 8) < 0.01
+    # What Pillow's bicubic filter gives, which the models were trained with.
+    pillow = [0.635, 1, 1, 0.608, 0.918, 1, 0.882]
+    np.testing.assert_allclose(small[7:14, 100, 0], pillow, atol=0.001)
     np.testing.assert_allclose(small[100, 10], (1, 0, 0), atol=0.01)
     same = score_anime.pixels(picture(rgb), 512)
     np.testing.assert_allclose(same * 255, rgb, atol=1)
