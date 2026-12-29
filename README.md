@@ -189,6 +189,27 @@ As one more round, Seedream 5 Pro finished [the same 17 drawings](docs/seedream)
 layout and gives better lines (70.7, up from 64.1) and painted hair, but dulls the colours, so it
 scores 64.1. With the drawing's own colours put back it scores 66.4.
 
+Being like a picture isn't the same as being good, so [score_anime.py](tools/score_anime.py) scores
+a picture without any reference. **Quality** is what two open models trained on ratings of anime art
+think of it. **Clean** is how little it looks like a drawing with something wrong, learned from
+drawings and copies with one flaw each, such as a tilted eye or a melted face.
+
+| | Quality | Clean | Total |
+| --- | --- | --- | --- |
+| Round 1 | 21.4 | 56.4 | 38.9 |
+| Round 7 | 22.5 | 62.5 | 42.5 |
+| Finished by Seedream | 49.5 | 66.6 | 58.0 |
+| With smudges | 33.5 | 49.1 | 41.3 |
+
+On characters it hadn't learned from, clean ranks the drawing above its flawed copy 99% of the time.
+Between different drawings it is right about 77% of the time, so use it to compare versions of the
+same drawing. It is weakest at clipped irises (90%), which `check_anatomy.py` finds exactly.
+
+```console
+$ pip install onnxruntime safetensors
+$ python tools/score_anime.py picture.png another.png
+```
+
 ## Characters
 
 ![The built-in expressions](docs/expressions.png)

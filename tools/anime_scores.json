@@ -1,0 +1,40 @@
+{
+ "about": "score_anime.py over the 17 prompt drawings; clean was learned without the character it scores",
+ "averages": {
+  "round 1": {
+   "quality": 21.4,
+   "clean": 56.4,
+   "total": 38.9
+  },
+  "round 4": {
+   "quality": 21.6,
+   "clean": 60.4,
+   "total": 41.0
+  },
+  "round 7": {
+   "quality": 22.5,
+   "clean": 62.5,
+   "total": 42.5
+  },
+  "finished by Seedream": {
+   "quality": 49.5,
+   "clean": 66.6,
+   "total": 58.0
+  },
+  "finished by Seedream, with the drawing's colours put back": {
+   "quality": 45.5,
+   "clean": 63.4,
+   "total": 54.4
+  },
+  "the same, put back carelessly, with smudges": {
+   "quality": 33.5,
+   "clean": 49.1,
+   "total": 41.3
+  },
+  "the reference pictures": {
+   "quality": 23.5,
+   "clean": 58.9,
+   "total": 41.2
+  }
+ }
+}
