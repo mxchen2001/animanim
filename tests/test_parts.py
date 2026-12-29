@@ -67,8 +67,13 @@ def test_a_bald_head_is_whole_from_every_side(name):
 DRAWN_HAIR = ("none", "long", "short", "messy", "loose", "tied")
 
 
-@pytest.mark.parametrize("head", HEADS)
-@pytest.mark.parametrize("eyes", EYES)
+# Every eye shape on each kind of head, and every other sculpted head with one of them.
+KINDS = ("soft", "sharp", "drawn", "inked")
+EYES_ON_HEADS = [(eyes, head) for eyes in EYES for head in KINDS]
+EYES_ON_HEADS += [("round", head) for head in HEADS if head not in KINDS]
+
+
+@pytest.mark.parametrize(("eyes", "head"), EYES_ON_HEADS)
 def test_no_eye_shape_is_cut_by_hair_or_the_face(eyes, head):
     looks = [(hair, None) for hair in DRAWN_HAIR] + [("tied", "short"), ("long", "messy")]
     if head != "drawn":

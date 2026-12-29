@@ -121,7 +121,7 @@ class SculptedParts:
         wide = self.mouth_shape.width * face.mouth * 1.25
         # An open mouth that doesn't smile is narrower, or it would be a slit.
         gape = np.clip(3 * (max(self.mouth_open, 0) + 0.75 * max(self.talk, 0)), 0, 1)
-        broad = 0.5 if self.design.head == "sharp" else 0.3  # The sharp head opens it wider.
+        broad = 0.5 if self.solid.base == "sharp" else 0.3  # The sharp head opens it wider.
         wide *= 1 - broad * gape * (1 - np.clip(self.smile, 0, 1))
         q[:, 0] *= 1 + (wide - 1) * by_mouth * (q[:, 2] > 0.4)
         # The corners of a smile go up further than the mesh takes them.
@@ -807,7 +807,13 @@ class SculptedParts:
         far = out * self.view.sin > 0
         if far and self._turned > 50 and np.ptp(across) < 0.28:  # It is behind the nose.
             return
-        if open_.sum() < 260:  # Closed, or out of sight but for a sliver.
+        shape = self._expression()
+        shut = shape["EYE_Close"] + shape["EYE_Joy"]
+        lash = (kinds == LASH) & near
+        if shut > 0.8 and lash.any(axis=0).sum() > 12:
+            eyes.attach(self._closed_eye(sheet, lash, out))
+            return
+        if open_.sum() < 260:  # Out of sight but for a sliver.
             lashes = sheet.loops(_even((kinds == LASH) & near, 2), 1.2, 40)
             eyes.attach(Shape(outline(lashes, 0.008)[0], fill=self.line, role="ink"))
             if open_.sum() < 30:
@@ -840,12 +846,33 @@ class SculptedParts:
                     if hasattr(p, "x") else (ox + p[0] * ux + p[1] * vx, oy + p[0] * uy + p[1] * vy)
                     for p in points]  # fmt: skip
 
-        x, y = self.gaze_x * 0.1, self.gaze_y * 0.08
+        # In a blink the iris comes down with the lid, so that the eye doesn't seem to roll up.
+        blink = np.clip(max(self.blink, self.idle_blink), 0, 1)
+        x, y = self.gaze_x * 0.1, self.gaze_y * 0.08 * (1 - blink) - 0.1 * blink
         self._marks["iris"][out] = on(circle_points(x, y, w, h))
         self._paint_iris(white, out, on, x, y, w, h)
         lid = open_ & ~_moved(open_, int(0.07 * self.face.eye_height**0.5 * DETAIL), 0)
         white.attach(Shape(sheet.trace(lid, 1.5), fill="#5a4a7a59"))
         eyes.attach(white, *lashes)
+
+    def _closed_eye(self, sheet: Sheet, lash, out: int) -> Shape:
+        """A closed eye as one curved stroke of ink, thickest in the outer half."""
+        weight = self.face.lashes * self.eye_shape.lash
+        used = np.flatnonzero(lash.sum(axis=0) > 1)
+        columns = used if out > 0 else used[::-1]  # From the nose outwards.
+        x = sheet.left + (columns + 0.5) / sheet.detail
+        rows = np.arange(len(lash))[:, None]
+        middle = (lash[:, columns] * rows).sum(axis=0) / lash[:, columns].sum(axis=0)
+        t, s = np.linspace(0, 1, len(x)), np.linspace(0, 1, 9)
+        y = np.polyval(np.polyfit(t, sheet.top - middle / sheet.detail, 3), s)
+        px = np.interp(s, t, x)
+        thick = 0.03 * (0.6 + 0.4 * weight)
+        thick = thick * np.interp(s, [0, 0.3, 0.7, 0.92, 1], [0.15, 0.75, 1, 0.6, 0])
+        above = list(zip(px.tolist(), (y + thick).tolist(), strict=True))
+        below = list(zip(px.tolist(), (y - thick).tolist(), strict=True))[-2:0:-1]
+        ends = [Corner(*above[0])], [Corner(*above[-1])]
+        path = Path.smooth([*ends[0], *above[1:-1], *ends[1], *below], closed=True)
+        return Shape(path, fill=self.line, role="ink")
 
     def _lash_shapes(self, sheet: Sheet, open_, out: int) -> list[Shape]:
         """The upper lashes as one swelling stroke of ink with a flick at its outer end, and a

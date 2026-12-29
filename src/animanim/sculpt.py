@@ -15,6 +15,8 @@ from pathlib import Path as FilePath
 import numpy as np
 
 from .geometry import Path
+from .heads import HEADS, HeadShape
+from .parts import pick
 
 #: One unit of the numbers in the mesh files, which ``tools/pack_heads.py`` writes.
 STEP = 1 / 6000
@@ -59,6 +61,22 @@ class Mesh:
         return points
 
 
+def _facing(points: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """The normal at each point, from the triangles around it. Points in one place share theirs."""
+    a, b, c = (points[faces[:, i]] for i in range(3))
+    flat = np.cross(b - a, c - a)
+    _, place = np.unique(np.round(points / STEP / 3), axis=0, return_inverse=True)
+    place = place.reshape(-1)
+    total = np.stack(
+        [
+            np.bincount(place[faces].reshape(-1), np.repeat(flat[:, i], 3), place.max() + 1)
+            for i in range(3)
+        ],
+        axis=1,
+    )
+    return unit(total)[place]
+
+
 def unit(v: np.ndarray) -> np.ndarray:
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
@@ -66,15 +84,15 @@ def unit(v: np.ndarray) -> np.ndarray:
 class HeadMesh(Mesh):
     """A face without hair. ``morphs`` holds what each expression adds to some of the points."""
 
-    def __init__(self, name: str):
-        data = np.load(FOLDER / f"head_{name}.npz")
+    def __init__(self, shape: HeadShape):
+        data = np.load(FOLDER / f"head_{shape.base}.npz")
+        self.base = shape.base
         #: Places on the face, as ranges of extra points that move with it.
         self.marks = json.loads(bytes(data["marks"]))
         #: The points of the ears.
         self.ears = np.unique(data["faces"][data["kinds"] == EAR]).astype(int)
-        super().__init__(
-            data["points"] * STEP, data["normals"] / 127.0, data["faces"], data["kinds"], refine=2
-        )
+        points, normals = self._sculpted(shape, data["points"] * STEP, data)
+        super().__init__(points, normals, data["faces"], data["kinds"], refine=2)
         self.all_ears = np.unique(self.faces[self.labels == EAR])
         self.uv = data["uv"] / 65535.0
         for one, other in self.halves:
@@ -87,6 +105,20 @@ class HeadMesh(Mesh):
         #: How solid the lashes are, for the two sheets that they are painted on.
         self.lashes = [data["lash 0"], data["lash 1"]]
         self._sheets(data)
+
+    def _sculpted(self, shape: HeadShape, points: np.ndarray, data) -> tuple:
+        """The points and normals of the base head, after it is pushed into another shape."""
+        normals = data["normals"] / 127.0
+        if shape == HeadShape(shape.base):
+            return points, normals
+        tip, lips = (points[slice(*self.marks[name])].mean(0) for name in ("nose", "mouth"))
+        moved = shape.sculpt(points, tip, lips)
+        for side in (0, 1):  # The irises are drawn at a place of their own.
+            mark = self.marks[f"iris {side}"]
+            mark[:3] = shape.sculpt(np.array([mark[:3]]), tip, lips)[0].tolist()
+        faces = data["faces"].astype(int)
+        turned = _facing(moved, faces) - _facing(points, faces)
+        return moved, unit(normals + turned)
 
     def _sheets(self, data):
         """Which of the two sheets of lashes each triangle belongs to."""
@@ -126,9 +158,9 @@ class HairMesh(Mesh):
         )
 
 
-@lru_cache(maxsize=8)
-def head_mesh(name: str) -> HeadMesh:
-    return HeadMesh(name)
+@lru_cache(maxsize=32)
+def head_mesh(head: str | HeadShape) -> HeadMesh:
+    return HeadMesh(pick("head", head, HEADS))
 
 
 @lru_cache(maxsize=16)

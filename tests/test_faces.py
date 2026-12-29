@@ -16,7 +16,11 @@ def posed(style=styles.MODERN, yaw=0, **look):
     return hero
 
 
-@pytest.mark.parametrize("name", FACES)
+#: The faces that were searched for. The others are less usual on purpose, such as a bruiser.
+SEARCHED = ("gentle", "bright", "playful", "kind", "calm", "cool", "mature", "earnest")
+
+
+@pytest.mark.parametrize("name", SEARCHED)
 def test_every_face_scores_well_at_every_angle(name):
     points, costs = search_faces.explain(Design(face=name), styles.MODERN)
     # Most of the drawings are of young characters, so the face of an adult is less usual.

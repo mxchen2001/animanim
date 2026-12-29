@@ -232,7 +232,7 @@ Design(face="cool")
 Design(face="cool", eye_shape="narrow")
 ```
 
-The faces are `gentle` (what you get if you name none), `bright`, `playful`, `kind`, `calm`, `cool`,
+The first faces are `gentle` (what you get if you name none), `bright`, `playful`, `kind`, `calm`, `cool`,
 `mature` and `earnest`. They come from [search_faces.py](tools/search_faces.py), which scores a face
 at seven angles by how its proportions compare with those of drawn anime faces. It built 4,800
 faces, fitted curves through their measures, and used those to score a grid of 134 million
@@ -243,6 +243,33 @@ eye. To find more, or to score the ones there are:
 $ python tools/search_faces.py -o found.json --picture found.png
 $ python tools/search_faces.py --check
 ```
+
+### A collection of heads
+
+![Twenty-four heads, turned a little and from the side](docs/heads.png)
+
+There are 24 sculpted heads, from `toddler` to `elder`. `face` picks one together with eyes that suit
+it, and `head` changes the head alone:
+
+```python
+Design(face="elder")
+Design(head="hero", eye_shape="narrow")
+```
+
+All of them work with every hairstyle, expression, angle and art style. `HEADS` lists them. To sculpt
+your own, start from one and move its parts. 0 means no change, and most parts look natural from -1
+to 1:
+
+```python
+Design(head=HEADS["hero"].but(jaw=0.8, nose_out=0.5))
+Design(head=HeadShape(length=-0.5, cheeks=0.8, chin_out=0.3))
+```
+
+`animanim examples/heads.py Heads -s` draws the picture above, and `Bald` shows the heads without
+hair. The code is in [heads.py](src/animanim/heads.py).
+
+[first_star.py](examples/first_star.py) is a short scene in three shots with two of these heads, a child
+and her grandmother.
 
 ### Any angle
 
@@ -278,7 +305,7 @@ and back edges of the side view. `Design(head="drawn")` draws the head like that
 is quicker, and it cheats the way an illustrator does: the tables `_CHEATS` and `_SLIDES` in
 [head.py](src/animanim/head.py) shift its features angle by angle.
 
-The two heads and seven hairstyles come from the sample characters of the
+The two heads that all others are sculpted from and seven hairstyles come from the sample characters of the
 [VRoid Project](https://vroid.com/en), which it released under CC0. [pack_heads.py](tools/pack_heads.py)
 turns the models into the files in `src/animanim/meshes`.
 

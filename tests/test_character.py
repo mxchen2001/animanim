@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from animanim import EXPRESSIONS, Blink, Character, Design, Scene, Talk, styles
+from animanim import EXPRESSIONS, Blink, Character, Config, Design, Scene, Talk, styles
 from animanim.acting import mouth_shapes
 
 DRAWN = Design(head="drawn")
@@ -54,6 +54,14 @@ def test_hair_drags_behind_movement(scene):
     hero.add_updater(lambda h, dt: sways.append(h.hair_sway))
     scene.play(hero.animate.shift((4, 0)))
     assert min(sways) < -0.1
+
+
+def test_hair_calms_down_at_a_low_frame_rate():
+    scene, hero = Scene(Config(64, 36, 3)), Character().idle(wind=0)
+    scene.add(hero)
+    scene.play(hero.animate(run_time=0.5).shift((1, 0)))
+    scene.wait(4)
+    assert abs(hero.hair_sway) < 0.02
 
 
 def test_mouth_shapes():

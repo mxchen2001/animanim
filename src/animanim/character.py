@@ -23,11 +23,11 @@ from .genga import InkedParts, inked_face
 from .geometry import Corner, Path
 from .hair import HAIR, HairParts, HairStyle
 from .head import HeadParts
+from .heads import HEADS, HeadShape
 from .parts import (
     BROWS,
     EARS,
     EYES,
-    HEADS,
     MOUTHS,
     NOSES,
     BrowShape,
@@ -59,9 +59,10 @@ class Design:
     top: str = "#f7f7fb"
     collar: str = "#34406e"
     scarf: str = "#e0475a"
-    #: "soft" or "sharp" are sculpted in 3D. "drawn" is made of curves. ``None`` leaves it to the
+    #: A sculpted head of the collection in ``HEADS``, such as "soft", "sharp", "fox" or "hero",
+    #: or a ``HeadShape`` of your own. "drawn" is made of curves. ``None`` leaves it to the
     #: face.
-    head: str | None = None
+    head: str | HeadShape | None = None
     #: "long", "short", "messy", "loose", "bob", "tied", "ponytail", "buns", "fluffy", "cat" or
     #: "none".
     hair_style: str | HairStyle = "long"
@@ -256,8 +257,12 @@ class Character(
             # A spring pulls the hair back to rest, and moving the body drags it behind.
             step = float(hero.pos[0]) - state["x"]
             state["x"] += step
-            state["speed"] += (-60 * state["swing"] - 7 * state["speed"]) * dt - step * 1.2
-            state["swing"] += state["speed"] * dt
+            state["speed"] -= step * 1.2
+            parts = max(1, math.ceil(dt * 12 - 0.01))  # Long steps would shake the spring loose.
+            for _ in range(parts):
+                pull = -60 * state["swing"] - 7 * state["speed"]
+                state["speed"] += pull * dt / parts
+                state["swing"] += state["speed"] * dt / parts
             breeze = wind * (0.55 * math.sin(t * 1.7) + 0.3 * math.sin(t * 2.9 + 1) + 0.35)
             hero.hair_sway = breeze + max(-1.5, min(1.5, state["swing"] * 4))
             since = t - state["blink_at"]
@@ -295,7 +300,8 @@ class Character(
         self.back_hair.rotation = self.head.rotation = self.tilt
         self.body.pos = np.array([0, self.breath * 0.025])
         ahead = self._ahead * self.face.head
-        self.head.pos = np.array([ahead, self.breath * 0.035 + self.face.neck_length])
+        lower = self.solid_shape.drop if self.sculpted else 0
+        self.head.pos = np.array([ahead, self.breath * 0.035 + self.face.neck_length - lower])
         self.back_hair.pos = self.head.pos.copy()
         self._under_hair, self._near_hair = None, Group()
         self._hair_low = -1.3 if self.hair_style.cropped else -1.8
@@ -331,7 +337,12 @@ class Character(
     @property
     def sculpted(self) -> bool:
         """Whether the head is a mesh, and not made of curves."""
-        return self.design.head in ("soft", "sharp")
+        return self.design.head not in ("drawn", "inked")
+
+    @property
+    def solid_shape(self) -> HeadShape:
+        """The shape of the sculpted head."""
+        return pick("head", self.design.head, HEADS)
 
     @property
     def inked(self) -> bool:

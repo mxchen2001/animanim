@@ -42,11 +42,11 @@ from .faces import FACES, FacePreset
 from .geometry import Corner, Path
 from .hair import HAIR, HairStyle
 from .hands import HANDS, Hand
+from .heads import HEADS, HeadShape
 from .parts import (
     BROWS,
     EARS,
     EYES,
-    HEADS,
     MOUTHS,
     NOSES,
     BrowShape,
@@ -89,6 +89,7 @@ __all__ = [
     "FACES",
     "HAIR",
     "HEADS",
+    "HeadShape",
     "MOUTHS",
     "NOSES",
     "BrowShape",
