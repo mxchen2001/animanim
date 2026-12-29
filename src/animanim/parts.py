@@ -113,7 +113,7 @@ BROWS = {
 }
 
 #: The heads: two sculpted ones, with a soft or a sharp face, and one that is drawn from curves.
-HEADS = ("soft", "sharp", "drawn")
+HEADS = ("soft", "sharp", "drawn", "inked")
 
 #: The kinds of nose: one small stroke, two nostrils with a bridge at half turn, or nothing. From
 #: the side, the edge of the face draws the nose.

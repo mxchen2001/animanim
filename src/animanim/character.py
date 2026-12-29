@@ -19,6 +19,7 @@ from .color import Gradient, color, mix_color
 from .drawing import moved_by, to_side, width_of
 from .extras import ExtraParts
 from .faces import FACES, FacePreset
+from .genga import InkedParts, inked_face
 from .geometry import Corner, Path
 from .hair import HAIR, HairParts, HairStyle
 from .head import HeadParts
@@ -124,6 +125,8 @@ class Design:
         face = pick("face", self.face, FACES)
         if isinstance(face, FacePreset):
             # A drawn head has its own proportions.
+            if self.head == "inked":
+                return inked_face(style.face)
             return style.face if self.head == "drawn" else face.on(style.face)
         return face or style.face
 
@@ -157,7 +160,7 @@ FACE = {
 }  # fmt: skip
 
 
-class Character(SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig):
+class Character(InkedParts, SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig):
     """An anime character. Animate it with ``express``, ``look``, ``set`` and any cel method::
 
         self.play(hero.animate.express("happy").look(0.5, 0))
@@ -292,10 +295,16 @@ class Character(SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig)
         self._hair_low = -1.3 if self.hair_style.cropped else -1.8
         if self.sculpted:
             self._pose_sculpted()
+        elif self.inked:
+            self._pose_inked(style)
         elif self.hair_style.shell:
             self._pose_hair_shell()
-        self._pose_body()
-        if not self.sculpted:
+        if self.inked:
+            self._pose_inked_body()
+            self._pose_inked_head()
+        else:
+            self._pose_body()
+        if not self.inked and not self.sculpted:
             self._pose_head()
         for part in (self.back_hair, self.body, self.head):
             part.isolated = self.cast != 0
@@ -316,7 +325,12 @@ class Character(SculptedParts, ExtraParts, HeadParts, HairParts, BodyParts, Rig)
     @property
     def sculpted(self) -> bool:
         """Whether the head is a mesh, and not made of curves."""
-        return self.design.head != "drawn"
+        return self.design.head in ("soft", "sharp")
+
+    @property
+    def inked(self) -> bool:
+        """Whether the character is drawn stroke by stroke, like the key drawings of a studio."""
+        return self.design.head == "inked"
 
     @property
     def _ahead(self) -> float:

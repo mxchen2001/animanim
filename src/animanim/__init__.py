@@ -70,6 +70,7 @@ from .scene import Scene
 from .scenery import City, Cloud, Hills, Petals, Sky, Sun
 from .solid import Solid, View
 from .space import Box, Space
+from .studio import STAGES, produce
 from .style import Face, Finish, Line, Palette, Shading, Style
 from .text import Subtitle, Text
 from .town import EveningClouds, Railing, Town
@@ -77,6 +78,8 @@ from .town import EveningClouds, Railing, Town
 __version__ = "0.1.0"
 
 __all__ = [
+    "STAGES",
+    "produce",
     "Alley",
     "BROWS",
     "EARS",

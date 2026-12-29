@@ -91,7 +91,7 @@ class Duel(Scene):
 $ animanim duel.py Duel --style watercolor
 ```
 
-The presets are `modern` (the default), `retro`, `manga`, `watercolor`, `sketch`, `poster`,
+The presets are `modern` (the default), `retro`, `manga`, `ink`, `watercolor`, `sketch`, `poster`,
 `chibi`, `theatrical` and `cinematic`. A style is plain data in eight parts:
 
 | Part | Controls |
@@ -395,6 +395,27 @@ amount=0.68))` so that the dark falls on them too, as in [examples/cinematic.py]
 
 Both are kinds of `Space`, which draws any `Box` you give it. The depth guide below knows how far
 away each box is.
+
+
+## A studio's stages
+
+`Design(head="inked")` draws a character the way a key animator does: every lock of hair, lash and
+fold is a pen stroke that swells and tapers, and shadows can be hatched. It works at any angle and
+in every style. `ink` is the bare inked page, and `manga` adds screentone.
+
+![A manga page drawn by code](docs/manga_page.png)
+
+A scene can be shown at each stage of a production: the `layout` in blue pencil, the key drawings
+(`genga`) with shadows marked in blue and highlights in red, the painted cels, the background, and
+the final picture.
+
+```sh
+animanim examples/manga_page.py Page --still                # The page above
+animanim examples/manga_page.py Meeting --stage genga       # One stage
+animanim examples/manga_page.py Meeting --studio meeting    # All of them, with a timing sheet
+```
+
+![Layout, key drawing, paint and final picture of one shot](docs/stages.png)
 
 ## Finishing a shot with an AI model
 

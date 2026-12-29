@@ -14,6 +14,7 @@ from .config import QUALITIES
 from .guides import export
 from .prompt import Prompt
 from .scene import Scene
+from .studio import STAGES, produce
 from .style import Style, find_style
 from .styles import STYLES
 
@@ -57,6 +58,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fps", type=int, help="frames per second (default: 24)")
     parser.add_argument("-s", "--still", action="store_true", help="save only the last frame")
     parser.add_argument("-o", "--output", type=Path, help="output file, for a single scene")
+    parser.add_argument("--stage", choices=STAGES, default="final",
+                        help="show one stage of the production (default: final)")  # fmt: skip
+    parser.add_argument("--studio", type=Path, metavar="FOLDER",
+                        help="save every stage and a timing sheet")  # fmt: skip
     parser.add_argument("--guides", type=Path, metavar="FOLDER",
                         help="also save guides for an AI model to draw from")  # fmt: skip
     parser.add_argument("-p", "--preview", action="store_true", help="open the result")
@@ -103,8 +108,15 @@ def main(argv: list[str] | None = None) -> int:
             for path in export(found[name], folder, config, style).values():
                 print(path)
         return 0
+    if args.studio:
+        for name in names:
+            folder = args.studio if len(names) == 1 else args.studio / name
+            for path in produce(found[name], folder, config, style, still=args.still).values():
+                print(path)
+        return 0
     for name in names:
         scene = found[name](config)
+        scene.stage = args.stage
         if style is not None:
             scene.style = style
         path = scene.render_still(args.output) if args.still else scene.render(args.output)

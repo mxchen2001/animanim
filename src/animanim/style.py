@@ -42,6 +42,8 @@ class Line:
     gaps: float = 0.0
     #: How many times each line is gone over. More than one looks like a pencil sketch.
     strokes: int = 1
+    #: From 0 to 1, how much of the shading is drawn with pen strokes, on an ``"inked"`` head.
+    hatching: float = 0.0
 
 
 @dataclass(frozen=True)

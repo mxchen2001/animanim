@@ -37,6 +37,8 @@ class Scene:
     style: Style | str = "modern"
     #: How many frames each drawing is held for, or ``None`` to leave it to the style.
     on: int | None = None
+    #: Which stage of the production to show, from :data:`~animanim.studio.STAGES`.
+    stage: str = "final"
 
     def __init__(self, config: Config | None = None):
         self.config = config or Config()
@@ -162,6 +164,12 @@ class Scene:
 
     def _draw(self, moving: set[int], frame: int) -> None:
         canvas = self._surface.getCanvas()
+        if self.stage != "final":
+            from .studio import draw_stage
+
+            draw_stage(self, canvas, frame)
+            self._surface.flushAndSubmit()
+            return
         style = find_style(self.style)
         brush = Brush(style, self.config, frame)
         cels = sorted(self.cels, key=lambda c: c.z)

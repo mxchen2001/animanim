@@ -20,11 +20,19 @@ RETRO = Style(
 
 #: Black ink and screentone on white paper.
 MANGA = Style(
-    line=Line(width=1.15, color="#000000", pressure=0.5, scenery=True),
+    line=Line(width=1.0, color="#000000", scenery=True, hatching=1),
     palette=Palette(saturation=0, contrast=1.25,
                     ramp=("#000000", "#1c1c1c", "#6a6a6a", "#c4c4c4", "#ffffff", "#ffffff")),
-    finish=Finish(halftone=0.062),
+    finish=Finish(halftone=0.044),
     face=Face(eye_height=1.05, lashes=1.25, glint=1.15, nose=1.3, brows=1.1),
+    on=3,
+)  # fmt: skip
+
+#: The inked page before any tone is laid on it: black lines, solid blacks and white paper.
+INK = Style(
+    line=Line(color="#000000", scenery=True, hatching=1),
+    shading=Shading("none", highlights=True),
+    palette=Palette(saturation=0, limit=("#000000", "#ffffff")),
     on=3,
 )  # fmt: skip
 
@@ -120,6 +128,7 @@ STYLES: dict[str, Style] = {
     "modern": MODERN,
     "retro": RETRO,
     "manga": MANGA,
+    "ink": INK,
     "watercolor": WATERCOLOR,
     "sketch": SKETCH,
     "poster": POSTER,
